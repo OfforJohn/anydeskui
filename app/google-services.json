@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "105647189959",
+    "project_id": "com-example-anydesk3-755a2",
+    "storage_bucket": "com-example-anydesk3-755a2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:105647189959:android:ae2cd1058d62b4450733e2",
+        "android_client_info": {
+          "package_name": "com.example.anydesk3"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBECdPH6zJfOAW84Hjv84Wm1m_MpSjXGho"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
