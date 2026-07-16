@@ -1,0 +1,63 @@
+package com.example.anydesk3
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.Intent
+import android.graphics.Path
+import android.util.Log
+import android.view.accessibility.AccessibilityEvent
+
+class ControlService : AccessibilityService() {
+
+    companion object {
+        private var instance: ControlService? = null
+        
+        fun tap(x: Float, y: Float) {
+            instance?.performTap(x, y) ?: Log.e("ControlService", "Service not running")
+        }
+
+        fun isRunning(): Boolean = instance != null
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        Log.d("ControlService", "Accessibility Service Connected")
+        LogManager.addLog("Control", "Remote Control Service Connected", LogType.SUCCESS)
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        instance = null
+        return super.onUnbind(intent)
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+
+    override fun onInterrupt() {}
+
+    private fun performTap(x: Float, y: Float) {
+        val displayMetrics = resources.displayMetrics
+        val realX = x * displayMetrics.widthPixels
+        val realY = y * displayMetrics.heightPixels
+
+        Log.d("ControlService", "Tapping at $realX, $realY")
+        LogManager.addLog("Control", "Executing Tap at ${realX.toInt()}, ${realY.toInt()}", LogType.INFO)
+        
+        val path = Path()
+        path.moveTo(realX, realY)
+        
+        val gestureBuilder = GestureDescription.Builder()
+        gestureBuilder.addStroke(GestureDescription.StrokeDescription(path, 0, 50))
+        
+        dispatchGesture(gestureBuilder.build(), object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                super.onCompleted(gestureDescription)
+                Log.d("ControlService", "Gesture completed")
+            }
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                super.onCancelled(gestureDescription)
+                Log.d("ControlService", "Gesture cancelled")
+            }
+        }, null)
+    }
+}

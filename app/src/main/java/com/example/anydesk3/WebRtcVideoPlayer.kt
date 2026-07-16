@@ -29,7 +29,7 @@ fun WebRtcVideoPlayer(
     val renderer = remember {
         SurfaceViewRenderer(context).apply {
             init(eglBaseContext, null)
-            setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+            setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
             setEnableHardwareScaler(true)
             // If this is an overlay (like a small local preview), set this to true
             // setZOrderMediaOverlay(true)
