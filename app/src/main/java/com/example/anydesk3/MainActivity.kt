@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
                 val mediaProjectionManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 
                 var meetingId by remember { mutableStateOf("199") }
-                var serverUrl by remember { mutableStateOf("https://anydeskclone-1.onrender.com/") }
+                var serverUrl by remember { mutableStateOf("https://e752-197-211-59-81.ngrok-free.app") }
                 var isJoined by remember { mutableStateOf(false) }
                 var connectionStatus by remember { mutableStateOf("Ready") }
                 var showConsole by remember { mutableStateOf(false) }
@@ -85,11 +85,26 @@ class MainActivity : ComponentActivity() {
                             delay(1000) // Increased delay to ensure service is foreground
                             try {
                                 LogManager.addLog("Capture", "Initializing ScreenCapturerAndroid", LogType.WEBRTC)
+                                
+                                // Get real screen dimensions for accurate aspect ratio
+                                val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+                                val metrics = android.util.DisplayMetrics()
+                                windowManager.defaultDisplay.getRealMetrics(metrics)
+                                
+                                // Scale down if too large, but keep aspect ratio
+                                var capWidth = metrics.widthPixels
+                                var capHeight = metrics.heightPixels
+                                if (capWidth > 1280 || capHeight > 1280) {
+                                    val scale = 1280f / maxOf(capWidth, capHeight)
+                                    capWidth = (capWidth * scale).toInt()
+                                    capHeight = (capHeight * scale).toInt()
+                                }
+
                                 videoCapturer = ScreenCapturerAndroid(result.data, object : android.media.projection.MediaProjection.Callback() {})
                                 videoSource = peerConnectionFactory?.createVideoSource(true)
                                 surfaceTextureHelper = SurfaceTextureHelper.create("CaptureThread", rootEglBase!!.eglBaseContext)
                                 videoCapturer?.initialize(surfaceTextureHelper, context, videoSource?.capturerObserver)
-                                videoCapturer?.startCapture(1280, 720, 30)
+                                videoCapturer?.startCapture(capWidth, capHeight, 30)
                                 
                                 localVideoTrack = peerConnectionFactory?.createVideoTrack("VIDEO_TRACK", videoSource)
                                 localVideoTrack?.let { track ->

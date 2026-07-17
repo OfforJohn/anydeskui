@@ -36,11 +36,15 @@ class ControlService : AccessibilityService() {
     override fun onInterrupt() {}
 
     private fun performTap(x: Float, y: Float) {
-        val displayMetrics = resources.displayMetrics
-        val realX = x * displayMetrics.widthPixels
-        val realY = y * displayMetrics.heightPixels
+        val windowManager = getSystemService(WINDOW_SERVICE) as android.view.WindowManager
+        val display = windowManager.defaultDisplay
+        val realMetrics = android.util.DisplayMetrics()
+        display.getRealMetrics(realMetrics)
 
-        Log.d("ControlService", "Tapping at $realX, $realY")
+        val realX = x * realMetrics.widthPixels
+        val realY = y * realMetrics.heightPixels
+
+        Log.d("ControlService", "Tapping at $realX, $realY (Screen: ${realMetrics.widthPixels}x${realMetrics.heightPixels})")
         LogManager.addLog("Control", "Executing Tap at ${realX.toInt()}, ${realY.toInt()}", LogType.INFO)
         
         val path = Path()
