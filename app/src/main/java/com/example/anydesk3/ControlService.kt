@@ -16,6 +16,10 @@ class ControlService : AccessibilityService() {
             instance?.performTap(x, y) ?: Log.e("ControlService", "Service not running")
         }
 
+        fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, duration: Long) {
+            instance?.performSwipe(x1, y1, x2, y2, duration) ?: Log.e("ControlService", "Service not running")
+        }
+
         fun isRunning(): Boolean = instance != null
     }
 
@@ -63,5 +67,28 @@ class ControlService : AccessibilityService() {
                 Log.d("ControlService", "Gesture cancelled")
             }
         }, null)
+    }
+
+    private fun performSwipe(x1: Float, y1: Float, x2: Float, y2: Float, duration: Long) {
+        val windowManager = getSystemService(WINDOW_SERVICE) as android.view.WindowManager
+        val display = windowManager.defaultDisplay
+        val realMetrics = android.util.DisplayMetrics()
+        display.getRealMetrics(realMetrics)
+
+        val startX = x1 * realMetrics.widthPixels
+        val startY = y1 * realMetrics.heightPixels
+        val endX = x2 * realMetrics.widthPixels
+        val endY = y2 * realMetrics.heightPixels
+
+        LogManager.addLog("Control", "Executing Swipe from (${startX.toInt()}, ${startY.toInt()}) to (${endX.toInt()}, ${endY.toInt()})", LogType.INFO)
+        
+        val path = Path()
+        path.moveTo(startX, startY)
+        path.lineTo(endX, endY)
+
+        val gestureBuilder = GestureDescription.Builder()
+        gestureBuilder.addStroke(GestureDescription.StrokeDescription(path, 0, duration))
+
+        dispatchGesture(gestureBuilder.build(), null, null)
     }
 }

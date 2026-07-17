@@ -537,6 +537,13 @@ class MainActivity : ComponentActivity() {
                             val y = json.getDouble("y").toFloat()
                             LogManager.addLog("Control", "Remote Tap at ($x, $y)", LogType.INFO)
                             ControlService.tap(x, y)
+                        } else if (json.getString("type") == "swipe") {
+                            val x1 = json.getDouble("x1").toFloat()
+                            val y1 = json.getDouble("y1").toFloat()
+                            val x2 = json.getDouble("x2").toFloat()
+                            val y2 = json.getDouble("y2").toFloat()
+                            val duration = json.getLong("duration")
+                            ControlService.swipe(x1, y1, x2, y2, duration)
                         }
                     } catch (e: Exception) {
                         Log.e("DataChannel", "Error parsing message", e)
