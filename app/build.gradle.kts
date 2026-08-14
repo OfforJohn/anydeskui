@@ -5,17 +5,19 @@ plugins {
 }
 
 android {
-    namespace = "com.example.anydesk3"
+    namespace = "com.example.meo"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.example.anydesk3"
+        applicationId = "com.example.meo"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        
+        base.archivesName.set("MeoApp")
     }
 
     buildTypes {
@@ -25,6 +27,7 @@ android {
             }
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

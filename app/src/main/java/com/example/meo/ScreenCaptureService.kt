@@ -1,4 +1,4 @@
-package com.example.anydesk3
+package com.example.meo
 
 import android.app.Notification
 import android.app.NotificationChannel

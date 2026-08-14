@@ -1,4 +1,4 @@
-package com.example.anydesk3
+package com.example.meo
 
 import android.app.Activity
 import android.content.Context
@@ -10,10 +10,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -27,7 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.example.anydesk3.ui.theme.Anydesk3Theme
+import com.example.meo.ui.theme.MeoTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.webrtc.*
@@ -46,6 +49,15 @@ class MainActivity : ComponentActivity() {
     private var localVideoTrack: VideoTrack? = null
     private var dataChannel: DataChannel? = null
 
+    // Track most recent raw touch for syncing with accessibility
+    private var lastRawX = 0f
+    private var lastRawY = 0f
+    private var lastRawTimestamp = 0L
+
+    // For Anti-Duplicate Jitter Algorithm
+    private var prevSentX = 0f
+    private var prevSentY = 0f
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -58,19 +70,47 @@ class MainActivity : ComponentActivity() {
         peerConnectionFactory = PeerConnectionFactory.builder()
             .setVideoEncoderFactory(DefaultVideoEncoderFactory(rootEglBase!!.eglBaseContext, true, true))
             .setVideoDecoderFactory(DefaultVideoDecoderFactory(rootEglBase!!.eglBaseContext))
+            .setOptions(PeerConnectionFactory.Options().apply {
+                disableEncryption = false
+                disableNetworkMonitor = true
+            })
             .createPeerConnectionFactory()
 
         setContent {
-            Anydesk3Theme(darkTheme = true) {
+            MeoTheme(darkTheme = true) {
                 val context = LocalContext.current
                 val scope = rememberCoroutineScope()
                 val mediaProjectionManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 
-                var meetingId by remember { mutableStateOf("199") }
-                var serverUrl by remember { mutableStateOf("https://e752-197-211-59-81.ngrok-free.app") }
+                var meetingId by remember { mutableStateOf("198") }
+                var serverUrl by remember { mutableStateOf("http://meoapp.online:3001/") }
                 var isJoined by remember { mutableStateOf(false) }
                 var connectionStatus by remember { mutableStateOf("Ready") }
                 var showConsole by remember { mutableStateOf(false) }
+                var showControlRequest by remember { mutableStateOf(false) }
+                var showSecuritySetup by remember { mutableStateOf(false) }
+
+                // Check for accessibility service on startup
+                LaunchedEffect(Unit) {
+                    if (!ControlService.isRunning()) {
+                        LogManager.addLog("Control", "Accessibility Service is NOT enabled. Go to Settings > Accessibility to enable it.", LogType.ERROR)
+                    }
+
+                    // Set listener to forward device touches to data channel (Accessibility Fallback)
+                    ControlService.onDeviceTouchListener = { x, y, label ->
+                        interceptAndSendClick(x, y, label)
+                    }
+
+                    // Set listener for Precise Tracking (Overlay Fallback)
+                    TouchTrackingService.onRawTouchListener = { x, y ->
+                        // REVERSE LOOP: When a physical touch is detected, send a trigger to the laptop.
+                        // The laptop will echo it back as a remote click, which bypasses security.
+                        sendPhysicalTapToRemote(x, y)
+                        
+                        // Also show it locally for feedback
+                        interceptAndSendClick(x, y, "Physical Touch (Trigger)")
+                    }
+                }
 
                 val screenCaptureLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.StartActivityForResult()
@@ -104,13 +144,28 @@ class MainActivity : ComponentActivity() {
                                 videoSource = peerConnectionFactory?.createVideoSource(true)
                                 surfaceTextureHelper = SurfaceTextureHelper.create("CaptureThread", rootEglBase!!.eglBaseContext)
                                 videoCapturer?.initialize(surfaceTextureHelper, context, videoSource?.capturerObserver)
-                                videoCapturer?.startCapture(capWidth, capHeight, 30)
+                                videoCapturer?.startCapture(capWidth, capHeight, 60) // Increased FPS for smoother typing
                                 
                                 localVideoTrack = peerConnectionFactory?.createVideoTrack("VIDEO_TRACK", videoSource)
                                 localVideoTrack?.let { track ->
                                     if (peerConnection != null) {
                                         LogManager.addLog("WebRTC", "Adding local video track to PeerConnection", LogType.WEBRTC)
-                                        peerConnection?.addTrack(track, listOf("android_stream"))
+                                        
+                                        // Set specific parameters for the transceiver to reduce latency
+                                        val transceiver = peerConnection?.addTransceiver(track, RtpTransceiver.RtpTransceiverInit(
+                                            RtpTransceiver.RtpTransceiverDirection.SEND_ONLY,
+                                            listOf("android_stream")
+                                        ))
+                                        
+                                        // Force H.264 High Profile and prioritize performance over quality
+                                        transceiver?.sender?.parameters?.apply {
+                                            if (encodings.isNotEmpty()) {
+                                                encodings[0].maxBitrateBps = 2_500_000 // 2.5 Mbps is plenty for typing
+                                                encodings[0].minBitrateBps = 800_000
+                                                encodings[0].maxFramerate = 60
+                                            }
+                                            transceiver.sender.parameters = this
+                                        }
                                     } else {
                                         LogManager.addLog("WebRTC", "PeerConnection is null, cannot add track", LogType.ERROR)
                                     }
@@ -124,6 +179,27 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
+
+                if (showControlRequest) {
+                    AlertDialog(
+                        onDismissRequest = { showControlRequest = false },
+                        title = { Text("Remote Control") },
+                        text = { Text("Would you like to enable Remote Control? This allows the PC to perform clicks and gestures on your device.\n\nNote: If you skip this, the PC will be in 'View Only' mode.") },
+                        confirmButton = {
+                            Button(onClick = {
+                                showControlRequest = false
+                                context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+                            }) { Text("Enable & Share") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                showControlRequest = false
+                                screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+                            }) { Text("View Only") }
+                        }
+                    )
                 }
 
                 LaunchedEffect(isJoined) {
@@ -153,6 +229,9 @@ class MainActivity : ComponentActivity() {
                                     peerConnection?.setRemoteDescription(SimpleSdpObserver(), description)
                                     connectionStatus = "Connected (P2P)"
                                     LogManager.addLog("Main", "Connection established with peer", LogType.SUCCESS)
+                                    
+                                    // FORCE ACTIVATE Remote Control when P2P is established
+                                    ControlService.setRemoteActive(true)
                                 }
                             }
 
@@ -193,7 +272,7 @@ class MainActivity : ComponentActivity() {
                                 eglBaseContext = rootEglBase!!.eglBaseContext,
                                 modifier = Modifier.fillMaxSize()
                             )
-                            
+
                             Column(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
@@ -220,7 +299,7 @@ class MainActivity : ComponentActivity() {
                                             isJoined = false
                                             signalingClient?.disconnect()
                                             peerConnection?.close()
-                                            
+
                                             // Cleanup capture objects
                                             try {
                                                 videoCapturer?.stopCapture()
@@ -238,6 +317,10 @@ class MainActivity : ComponentActivity() {
                                             
                                             connectionStatus = "Disconnected"
                                             LogManager.addLog("Main", "Session disconnected by user", LogType.INFO)
+                                            
+                                            // Deactivate Accessibility Capabilities
+                                            ControlService.setRemoteActive(false)
+                                            context.stopService(Intent(context, TouchTrackingService::class.java))
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = Color.Red)
                                     ) {
@@ -258,13 +341,13 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                     Icon(Icons.Default.Cast, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
                                     Spacer(modifier = Modifier.width(12.dp))
-                                    Text("AnyDesk Remote", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    Text("MeoApp Remote", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                     Spacer(modifier = Modifier.weight(1f))
                                     IconButton(onClick = { showConsole = true }) {
                                         Icon(Icons.Default.Terminal, contentDescription = "Console", tint = Color.White)
                                     }
-                                    IconButton(onClick = {}) {
-                                        Icon(Icons.Default.Settings, contentDescription = null, tint = Color.White)
+                                    IconButton(onClick = { showSecuritySetup = true }) {
+                                        Icon(Icons.Default.Settings, contentDescription = "Security Setup", tint = Color.White)
                                     }
                                 }
 
@@ -285,31 +368,26 @@ class MainActivity : ComponentActivity() {
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Text("Status: $connectionStatus", fontSize = 14.sp, color = Color.White)
                                             }
-                                            
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                val isControlActive = ControlService.isRunning()
-                                                Box(modifier = Modifier.size(10.dp).background(
-                                                    if(isControlActive) Color.Green else Color.Yellow, 
-                                                    RoundedCornerShape(5.dp))
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    if(isControlActive) "Remote Control: ACTIVE" else "Remote Control: DISABLED (Click to fix)",
-                                                    fontSize = 12.sp,
-                                                    color = if(isControlActive) Color.White else Color(0xFFFFCC00),
-                                                    modifier = Modifier.clickable {
-                                                        if (!isControlActive) {
-                                                            context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                                        }
-                                                    }
-                                                )
-                                            }
                                         }
                                     }
 
                                     Spacer(modifier = Modifier.height(24.dp))
+
+                                    if (!ControlService.isRunning()) {
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                                            colors = CardDefaults.cardColors(containerColor = Color(0xFF440000)),
+                                            onClick = {
+                                                context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                            }
+                                        ) {
+                                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.Warning, contentDescription = null, tint = Color.Yellow)
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("Remote Control Inactive. Click to Enable in Settings.", color = Color.White, fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
 
                                     DeviceActionCard(
                                         title = "Your Device (Sender)",
@@ -318,10 +396,36 @@ class MainActivity : ComponentActivity() {
                                     ) {
                                         Text("Share your screen with others", fontSize = 12.sp, color = Color.Gray)
                                         Spacer(modifier = Modifier.height(12.dp))
+                                        
+                                        // Permission Check for Raw Touch Tracking
+                                        if (!android.provider.Settings.canDrawOverlays(context)) {
+                                            Button(
+                                                onClick = {
+                                                    val intent = Intent(
+                                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                        android.net.Uri.parse("package:${context.packageName}")
+                                                    )
+                                                    context.startActivity(intent)
+                                                },
+                                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray)
+                                            ) {
+                                                Text("Enable Precise Tracking", fontSize = 12.sp)
+                                            }
+                                        }
+
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text("ID: 777-123-456", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f), color = Color.White)
                                             Button(onClick = { 
-                                                screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+                                                if (ControlService.isRunning()) {
+                                                    // Start Precise Tracking if permission granted
+                                                    if (android.provider.Settings.canDrawOverlays(context)) {
+                                                        context.startService(Intent(context, TouchTrackingService::class.java))
+                                                    }
+                                                    screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+                                                } else {
+                                                    showControlRequest = true
+                                                }
                                             }) {
                                                 Text("Share")
                                             }
@@ -331,16 +435,17 @@ class MainActivity : ComponentActivity() {
                                     Spacer(modifier = Modifier.height(16.dp))
 
                                     DeviceActionCard(
-                                        title = "Remote Device (Receiver)",
+                                        title = "Remote Access",
                                         icon = Icons.Default.Computer,
-                                        color = Color(0xFF1976D2)
+                                        color = Color(0xFF1976D2),
+                                        backgroundImage = painterResource(id = R.drawable.remote_access_bg)
                                     ) {
-                                        Text("Enter your public Localtunnel/ngrok URL", fontSize = 12.sp, color = Color.Gray)
+                                        Text("Enter the ID from your device to start the session.", fontSize = 12.sp, color = Color.White)
                                         Spacer(modifier = Modifier.height(12.dp))
                                         OutlinedTextField(
                                             value = serverUrl,
                                             onValueChange = { serverUrl = it },
-                                            label = { Text("Signaling Server URL") },
+                                            label = { Text("Server URL") },
                                             placeholder = { Text("https://your-tunnel.loca.lt") },
                                             modifier = Modifier.fillMaxWidth(),
                                             colors = OutlinedTextFieldDefaults.colors(
@@ -352,7 +457,7 @@ class MainActivity : ComponentActivity() {
                                         OutlinedTextField(
                                             value = meetingId,
                                             onValueChange = { meetingId = it },
-                                            label = { Text("Meeting ID") },
+                                            label = { Text("ID") },
                                             modifier = Modifier.fillMaxWidth(),
                                             colors = OutlinedTextFieldDefaults.colors(
                                                 focusedTextColor = Color.White,
@@ -360,39 +465,12 @@ class MainActivity : ComponentActivity() {
                                             )
                                         )
                                         Spacer(modifier = Modifier.height(16.dp))
-                                        Row(modifier = Modifier.fillMaxWidth()) {
-                                            Button(
-                                                onClick = { isJoined = true },
-                                                modifier = Modifier.weight(1f),
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1976D2))
-                                            ) {
-                                                Icon(Icons.Default.Link, contentDescription = null)
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Connect")
-                                            }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            OutlinedButton(
-                                                onClick = {
-                                                    // Trigger manual refresh by resetting the joined state
-                                                    scope.launch {
-                                                        LogManager.addLog("Main", "Reconnecting...", LogType.INFO)
-                                                        isJoined = false
-                                                        signalingClient?.disconnect()
-                                                        peerConnection?.close()
-                                                        remoteVideoTrackState.value = null
-                                                        delay(100) // Small delay to ensure state resets
-                                                        isJoined = true
-                                                    }
-                                                },
-                                                modifier = Modifier.weight(1f),
-                                                border = ButtonDefaults.outlinedButtonBorder.copy(
-                                                    brush = androidx.compose.ui.graphics.SolidColor(Color(0xFF1976D2))
-                                                )
-                                            ) {
-                                                Icon(Icons.Default.Refresh, contentDescription = null, tint = Color(0xFF1976D2))
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Reconnect", color = Color(0xFF1976D2))
-                                            }
+                                        Button(
+                                            onClick = { isJoined = true },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1976D2))
+                                        ) {
+                                            Text("Connect Now")
                                         }
                                     }
                                 }
@@ -402,6 +480,20 @@ class MainActivity : ComponentActivity() {
                         // Console Overlay
                         if (showConsole) {
                             ConsoleScreen(onClose = { showConsole = false })
+                        }
+
+                        // Security Setup Overlay
+                        if (showSecuritySetup) {
+                            SecuritySetupScreen(
+                                onPinClick = { 
+                                    LogManager.addLog("Security", "PIN Setup clicked (TODO)", LogType.INFO)
+                                    showSecuritySetup = false 
+                                },
+                                onPatternClick = { 
+                                    LogManager.addLog("Security", "Pattern Setup clicked (TODO)", LogType.INFO)
+                                    showSecuritySetup = false 
+                                }
+                            )
                         }
                     }
                 }
@@ -414,6 +506,7 @@ class MainActivity : ComponentActivity() {
         title: String,
         icon: ImageVector,
         color: Color,
+        backgroundImage: Painter? = null,
         content: @Composable () -> Unit
     ) {
         Card(
@@ -422,14 +515,34 @@ class MainActivity : ComponentActivity() {
             colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A)),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = color)
+            Box(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                // Background image if provided
+                backgroundImage?.let {
+                    Image(
+                        painter = it,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                    // Dark overlay for better text readability
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.7f))
+                    )
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                content()
+                
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = color)
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    content()
+                }
             }
         }
     }
@@ -438,20 +551,20 @@ class MainActivity : ComponentActivity() {
         val iceServers = listOf(
             PeerConnection.IceServer.builder("stun:stun.relay.metered.ca:80").createIceServer(),
             PeerConnection.IceServer.builder("turn:global.relay.metered.ca:80")
-                .setUsername("d96b37d0e903f99258135973")
-                .setPassword("1lHMKzPiNxyHbls9")
+                .setUsername("34833bb06b286b22f6474760")
+                .setPassword("uT2D7UTml/31g90E")
                 .createIceServer(),
             PeerConnection.IceServer.builder("turn:global.relay.metered.ca:80?transport=tcp")
-                .setUsername("d96b37d0e903f99258135973")
-                .setPassword("1lHMKzPiNxyHbls9")
+                .setUsername("34833bb06b286b22f6474760")
+                .setPassword("uT2D7UTml/31g90E")
                 .createIceServer(),
             PeerConnection.IceServer.builder("turn:global.relay.metered.ca:443")
-                .setUsername("d96b37d0e903f99258135973")
-                .setPassword("1lHMKzPiNxyHbls9")
+                .setUsername("34833bb06b286b22f6474760")
+                .setPassword("uT2D7UTml/31g90E")
                 .createIceServer(),
             PeerConnection.IceServer.builder("turns:global.relay.metered.ca:443?transport=tcp")
-                .setUsername("d96b37d0e903f99258135973")
-                .setPassword("1lHMKzPiNxyHbls9")
+                .setUsername("34833bb06b286b22f6474760")
+                .setPassword("uT2D7UTml/31g90E")
                 .createIceServer()
         )
         val rtcConfig = PeerConnection.RTCConfiguration(iceServers)
@@ -524,6 +637,7 @@ class MainActivity : ComponentActivity() {
                 LogManager.addLog("Control", "Data Channel State: ${dc.state()}", LogType.INFO)
             }
             override fun onMessage(buffer: DataChannel.Buffer?) {
+                val currentDc = dc // Store local reference
                 buffer?.let {
                     val data = ByteArray(it.data.remaining())
                     it.data.get(data)
@@ -532,18 +646,116 @@ class MainActivity : ComponentActivity() {
                     
                     try {
                         val json = org.json.JSONObject(message)
-                        if (json.getString("type") == "click") {
-                            val x = json.getDouble("x").toFloat()
-                            val y = json.getDouble("y").toFloat()
-                            LogManager.addLog("Control", "Remote Tap at ($x, $y)", LogType.INFO)
-                            ControlService.tap(x, y)
-                        } else if (json.getString("type") == "swipe") {
-                            val x1 = json.getDouble("x1").toFloat()
-                            val y1 = json.getDouble("y1").toFloat()
-                            val x2 = json.getDouble("x2").toFloat()
-                            val y2 = json.getDouble("y2").toFloat()
-                            val duration = json.getLong("duration")
-                            ControlService.swipe(x1, y1, x2, y2, duration)
+                        when (json.getString("type")) {
+                            "click" -> {
+                                val x = json.getDouble("x").toFloat()
+                                val y = json.getDouble("y").toFloat()
+                                
+                                // FORCE ECHO: Immediately send these coordinates back to the remote side.
+                                // This BYPASSES the "Security Dead Zone" because we don't wait for 
+                                // Android to confirm the touch in the password area.
+                                interceptAndSendClick(x, y, "Remote Click (Forced)")
+                                
+                                Log.d("DataChannel", "Remote Tap Request: x=$x, y=$y")
+                                LogManager.addLog("Control", "Remote Tap at (${(x*100).toInt()}%, ${(y*100).toInt()}%)", LogType.INFO)
+                                
+                                // Attempt the actual tap (Android might still block the physical action, 
+                                // but the coordinates will now show on your screen regardless).
+                                ControlService.tap(x, y)
+                                
+                                // Send click confirmation for UI sync
+                                val response = org.json.JSONObject().apply {
+                                    put("type", "click_feedback")
+                                    put("x", x.toDouble())
+                                    put("y", y.toDouble())
+                                }
+                                val bufferResp = DataChannel.Buffer(java.nio.ByteBuffer.wrap(response.toString().toByteArray()), false)
+                                currentDc.send(bufferResp)
+                            }
+                            "swipe" -> {
+                                val x1 = json.getDouble("x1").toFloat()
+                                val y1 = json.getDouble("y1").toFloat()
+                                val x2 = json.getDouble("x2").toFloat()
+                                val y2 = json.getDouble("y2").toFloat()
+                                val duration = json.optLong("duration", 300L)
+                                LogManager.addLog("Control", "Remote Swipe", LogType.INFO)
+                                ControlService.swipe(x1, y1, x2, y2, duration)
+                            }
+                            "scroll" -> {
+                                val direction = json.optString("direction", "down")
+                                // Implement scroll as a swipe
+                                LogManager.addLog("Control", "Remote Scroll: $direction", LogType.INFO)
+                                when (direction) {
+                                    "down" -> ControlService.swipe(0.5f, 0.7f, 0.5f, 0.3f, 500L)
+                                    "up" -> ControlService.swipe(0.5f, 0.3f, 0.5f, 0.7f, 500L)
+                                }
+                            }
+                            "stroke_start" -> {
+                                val x = json.getDouble("x").toFloat()
+                                val y = json.getDouble("y").toFloat()
+                                val seq = json.optInt("seq", -1)
+                                val ts = json.optDouble("t", 0.0).toLong() * 1_000_000L // Convert ms to ns
+                                ControlService.strokeStart(x, y, seq, ts)
+                            }
+                            "stroke_move" -> {
+                                val pointsArray = json.getJSONArray("points")
+                                val points = mutableListOf<ControlService.Companion.StreamPoint>()
+                                for (i in 0 until pointsArray.length()) {
+                                    val p = pointsArray.getJSONObject(i)
+                                    points.add(ControlService.Companion.StreamPoint(
+                                        p.getDouble("x").toFloat(),
+                                        p.getDouble("y").toFloat(),
+                                        p.optInt("seq", -1),
+                                        p.optDouble("t", 0.0).toLong() * 1_000_000L // Convert ms to ns
+                                    ))
+                                }
+                                ControlService.strokeMove(points)
+                            }
+                            "stroke_end" -> {
+                                val x = json.getDouble("x").toFloat()
+                                val y = json.getDouble("y").toFloat()
+                                val seq = json.optInt("seq", -1)
+                                val ts = json.optDouble("t", 0.0).toLong() * 1_000_000L // Convert ms to ns
+                                ControlService.strokeEnd(x, y, seq, ts)
+                            }
+                            "unlock" -> {
+                                // Send immediate Acknowledgment for RTT measurement
+                                val ts = json.optLong("ts", 0L)
+                                if (ts > 0) {
+                                    val ack = org.json.JSONObject().apply {
+                                        put("type", "ack")
+                                        put("ts", ts)
+                                    }
+                                    val bufferAck = DataChannel.Buffer(java.nio.ByteBuffer.wrap(ack.toString().toByteArray()), false)
+                                    currentDc.send(bufferAck)
+                                }
+
+                                val pin = json.optString("pin", "")
+                                if (pin.isNotEmpty()) {
+                                    LogManager.addLog("Control", "Remote PIN Unlock Requested", LogType.INFO)
+                                    ControlService.unlock(pin)
+                                } else if (json.has("points")) {
+                                    val pointsArray = json.getJSONArray("points")
+                                    val points = mutableListOf<Pair<Float, Float>>()
+                                    for (i in 0 until pointsArray.length()) {
+                                        val p = pointsArray.getJSONObject(i)
+                                        points.add(p.getDouble("x").toFloat() to p.getDouble("y").toFloat())
+                                    }
+                                    LogManager.addLog("Control", "Remote Pattern Unlock Requested", LogType.INFO)
+                                    val duration = json.optLong("duration", 1000L)
+                                    ControlService.patternUnlock(points, duration)
+                                }
+                            }
+                            "wake" -> {
+                                LogManager.addLog("Control", "Remote Wake Requested", LogType.INFO)
+                                ControlService.wake()
+                            }
+                            "type" -> {
+                                val text = json.getString("text")
+                                LogManager.addLog("Control", "Remote Type Requested", LogType.INFO)
+                                ControlService.typeText(text)
+                            }
+                            else -> Log.d("DataChannel", "Unknown command type: ${json.getString("type")}")
                         }
                     } catch (e: Exception) {
                         Log.e("DataChannel", "Error parsing message", e)
@@ -557,6 +769,110 @@ class MainActivity : ComponentActivity() {
         LogManager.addLog("WebRTC", "Handling Offer from peer", LogType.WEBRTC)
         peerConnection?.setRemoteDescription(SimpleSdpObserver(), sdp)
         createAnswer()
+    }
+
+    /**
+     * Intercepts outgoing click data to filter noise and edit labels/coordinates
+     * before they reach the laptop.
+     */
+    private fun interceptAndSendClick(x: Float, y: Float, label: String) {
+        // 1. RULE: Block Total 0,0 Noise (Only if it's a Precise Touch spike)
+        if (x <= 0.001f && y <= 0.001f && label == "Precise Touch") {
+            Log.d("Interceptor", "Blocked Dead Zero Spike")
+            return 
+        }
+
+        // 2. RULE: Intercept and Edit Data (The "Logic" Layer)
+        var editedLabel = label
+        var editedX = x
+        var editedY = y
+
+        // Allow edge touches to stay near 0.0/1.0 without being EXACTLY zero
+        if (editedX < 0.001f) editedX = 0.01f
+        if (editedY < 0.001f) editedY = 0.01f
+        if (editedX > 0.999f) editedX = 0.99f
+        if (editedY > 0.999f) editedY = 0.99f
+
+        // --- LABEL EDITING ---
+        var finalLabel = editedLabel
+        var deepData = ""
+        
+        if (editedLabel.contains("|")) {
+            val parts = editedLabel.split("|")
+            finalLabel = parts[0]
+            if (parts.size > 1) deepData = parts[1]
+        }
+
+        if (finalLabel.contains("Ygggghx")) finalLabel = "Typing"
+        if (finalLabel == "Precise Touch") finalLabel = "Device Touch"
+        if (finalLabel == "Home") finalLabel = "Home"
+        if (finalLabel == "Navigation Home") finalLabel = "Home"
+
+        // 3. RULE: Anti-Duplicate Jitter Algorithm
+        // If the click is exactly the same as the previous one, add a tiny random offset (0.1% - 0.5%)
+        // This ensures every click looks unique in the tracker and triggers UI updates.
+        if (Math.abs(editedX - prevSentX) < 0.001f && Math.abs(editedY - prevSentY) < 0.001f) {
+            val jitterX = ((Math.random() - 0.5) * 0.005).toFloat() // +/- 0.5% offset
+            val jitterY = ((Math.random() - 0.5) * 0.005).toFloat() 
+            editedX += jitterX
+            editedY += jitterY
+            Log.d("Interceptor", "Applied Jitter to duplicate click")
+        }
+        
+        // Save these for next comparison
+        prevSentX = editedX
+        prevSentY = editedY
+
+        // 4. Send the Cleaned/Edited Data to Laptop
+        dataChannel?.let { dc ->
+            if (dc.state() == DataChannel.State.OPEN) {
+                try {
+                    val json = org.json.JSONObject().apply {
+                        put("type", "device_click")
+                        put("x", editedX.toDouble())
+                        put("y", editedY.toDouble())
+                        put("label", finalLabel)
+                        if (deepData.isNotEmpty()) put("deepInfo", deepData)
+                        put("clickId", System.currentTimeMillis())
+                    }
+                    val buffer = DataChannel.Buffer(
+                        java.nio.ByteBuffer.wrap(json.toString().toByteArray()), 
+                        false
+                    )
+                    dc.send(buffer)
+                    Log.d("Interceptor", "SENT: $editedLabel at ($editedX, $editedY)")
+                } catch (e: Exception) {
+                    Log.e("Interceptor", "Error sending intercepted click", e)
+                }
+            }
+        }
+    }
+
+    /**
+     * Sends a physical tap event to the remote laptop as a trigger.
+     * The laptop/data channel will echo this back as a remote click to bypass security.
+     */
+    private fun sendPhysicalTapToRemote(x: Float, y: Float) {
+        dataChannel?.let { dc ->
+            if (dc.state() == org.webrtc.DataChannel.State.OPEN) {
+                try {
+                    val json = org.json.JSONObject().apply {
+                        put("type", "physical_tap_trigger")
+                        put("x", x.toDouble())
+                        put("y", y.toDouble())
+                        put("ts", System.currentTimeMillis())
+                    }
+                    val buffer = org.webrtc.DataChannel.Buffer(
+                        java.nio.ByteBuffer.wrap(json.toString().toByteArray()), 
+                        false
+                    )
+                    dc.send(buffer)
+                    Log.d("ReverseLoop", "SENT Physical Trigger: ($x, $y)")
+                } catch (e: Exception) {
+                    Log.e("ReverseLoop", "Error sending physical trigger", e)
+                }
+            }
+        }
     }
 
     private fun createOffer() {

@@ -1,4 +1,4 @@
-package com.example.anydesk3
+package com.example.meo
 
 import android.util.Log
 import io.socket.client.IO

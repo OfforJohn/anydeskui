@@ -22,6 +22,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "anydesk3"
+rootProject.name = "MeoApp"
 include(":app")
  

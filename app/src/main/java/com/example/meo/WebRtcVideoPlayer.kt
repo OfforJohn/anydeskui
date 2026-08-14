@@ -1,4 +1,4 @@
-package com.example.anydesk3
+package com.example.meo
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
