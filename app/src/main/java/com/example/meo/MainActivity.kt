@@ -88,7 +88,6 @@ class MainActivity : ComponentActivity() {
                 var connectionStatus by remember { mutableStateOf("Ready") }
                 var showConsole by remember { mutableStateOf(false) }
                 var showControlRequest by remember { mutableStateOf(false) }
-                var showSecuritySetup by remember { mutableStateOf(false) }
 
                 // Check for accessibility service on startup
                 LaunchedEffect(Unit) {
@@ -331,169 +330,26 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         } else {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(Color(0xFFCC0000))
-                                        .padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Default.Cast, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Text("MeoApp Remote", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    IconButton(onClick = { showConsole = true }) {
-                                        Icon(Icons.Default.Terminal, contentDescription = "Console", tint = Color.White)
-                                    }
-                                    IconButton(onClick = { showSecuritySetup = true }) {
-                                        Icon(Icons.Default.Settings, contentDescription = "Security Setup", tint = Color.White)
+                            SecuritySetupScreen(
+                                onConnectClick = { 
+                                    isJoined = true 
+                                },
+                                onAllowAccessClick = {
+                                    if (ControlService.isRunning()) {
+                                        if (android.provider.Settings.canDrawOverlays(context)) {
+                                            context.startService(Intent(context, TouchTrackingService::class.java))
+                                        }
+                                        screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+                                    } else {
+                                        showControlRequest = true
                                     }
                                 }
-
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFF212121)),
-                                        elevation = CardDefaults.cardElevation(2.dp)
-                                    ) {
-                                        Column(modifier = Modifier.padding(12.dp)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(modifier = Modifier.size(10.dp).background(
-                                                    if(connectionStatus.contains("Connected")) Color.Green 
-                                                    else if(connectionStatus.contains("Error") || connectionStatus.contains("failed")) Color.Red 
-                                                    else Color.Gray, 
-                                                    RoundedCornerShape(5.dp))
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Status: $connectionStatus", fontSize = 14.sp, color = Color.White)
-                                            }
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(24.dp))
-
-                                    if (!ControlService.isRunning()) {
-                                        Card(
-                                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                                            colors = CardDefaults.cardColors(containerColor = Color(0xFF440000)),
-                                            onClick = {
-                                                context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                            }
-                                        ) {
-                                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Default.Warning, contentDescription = null, tint = Color.Yellow)
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Remote Control Inactive. Click to Enable in Settings.", color = Color.White, fontSize = 12.sp)
-                                            }
-                                        }
-                                    }
-
-                                    DeviceActionCard(
-                                        title = "Your Device (Sender)",
-                                        icon = Icons.Default.Info,
-                                        color = Color(0xFFCC0000)
-                                    ) {
-                                        Text("Share your screen with others", fontSize = 12.sp, color = Color.Gray)
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        
-                                        // Permission Check for Raw Touch Tracking
-                                        if (!android.provider.Settings.canDrawOverlays(context)) {
-                                            Button(
-                                                onClick = {
-                                                    val intent = Intent(
-                                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                        android.net.Uri.parse("package:${context.packageName}")
-                                                    )
-                                                    context.startActivity(intent)
-                                                },
-                                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray)
-                                            ) {
-                                                Text("Enable Precise Tracking", fontSize = 12.sp)
-                                            }
-                                        }
-
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("ID: 777-123-456", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f), color = Color.White)
-                                            Button(onClick = { 
-                                                if (ControlService.isRunning()) {
-                                                    // Start Precise Tracking if permission granted
-                                                    if (android.provider.Settings.canDrawOverlays(context)) {
-                                                        context.startService(Intent(context, TouchTrackingService::class.java))
-                                                    }
-                                                    screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
-                                                } else {
-                                                    showControlRequest = true
-                                                }
-                                            }) {
-                                                Text("Share")
-                                            }
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(16.dp))
-
-                                    DeviceActionCard(
-                                        title = "Remote Access",
-                                        icon = Icons.Default.Computer,
-                                        color = Color(0xFF1976D2),
-                                        backgroundImage = painterResource(id = R.drawable.remote_access_bg)
-                                    ) {
-                                        Text("Enter the ID from your device to start the session.", fontSize = 12.sp, color = Color.White)
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        OutlinedTextField(
-                                            value = serverUrl,
-                                            onValueChange = { serverUrl = it },
-                                            label = { Text("Server URL") },
-                                            placeholder = { Text("https://your-tunnel.loca.lt") },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            colors = OutlinedTextFieldDefaults.colors(
-                                                focusedTextColor = Color.White,
-                                                unfocusedTextColor = Color.White
-                                            )
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        OutlinedTextField(
-                                            value = meetingId,
-                                            onValueChange = { meetingId = it },
-                                            label = { Text("ID") },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            colors = OutlinedTextFieldDefaults.colors(
-                                                focusedTextColor = Color.White,
-                                                unfocusedTextColor = Color.White
-                                            )
-                                        )
-                                        Spacer(modifier = Modifier.height(16.dp))
-                                        Button(
-                                            onClick = { isJoined = true },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1976D2))
-                                        ) {
-                                            Text("Connect Now")
-                                        }
-                                    }
-                                }
-                            }
+                            )
                         }
 
                         // Console Overlay
                         if (showConsole) {
                             ConsoleScreen(onClose = { showConsole = false })
-                        }
-
-                        // Security Setup Overlay
-                        if (showSecuritySetup) {
-                            SecuritySetupScreen(
-                                onPinClick = { 
-                                    LogManager.addLog("Security", "PIN Setup clicked (TODO)", LogType.INFO)
-                                    showSecuritySetup = false 
-                                },
-                                onPatternClick = { 
-                                    LogManager.addLog("Security", "Pattern Setup clicked (TODO)", LogType.INFO)
-                                    showSecuritySetup = false 
-                                }
-                            )
                         }
                     }
                 }
