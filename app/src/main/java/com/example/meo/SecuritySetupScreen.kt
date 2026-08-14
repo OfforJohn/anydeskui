@@ -1,5 +1,6 @@
 package com.example.meo
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -15,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -114,19 +117,15 @@ fun SecuritySetupScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Placeholder for Organization Logos
-            Row(
+            // Organization Logos Image
+            Image(
+                painter = painterResource(id = R.drawable.supported_by_logos),
+                contentDescription = "Supported By Organizations",
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 24.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LogoPlaceholder("Report\nFraud")
-                LogoPlaceholder("TAKE\nFIVE")
-                LogoPlaceholder("SFO")
-                LogoPlaceholder("GOV.UK")
-            }
+                contentScale = ContentScale.Fit
+            )
         }
     }
 }
@@ -175,24 +174,5 @@ fun EELogo() {
                 modifier = Modifier.fillMaxSize()
             )
         }
-    }
-}
-
-@Composable
-fun LogoPlaceholder(text: String) {
-    Box(
-        modifier = Modifier
-            .width(60.dp)
-            .height(30.dp)
-            .border(0.5.dp, Color.LightGray),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            fontSize = 8.sp,
-            color = Color.Black,
-            textAlign = TextAlign.Center,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
