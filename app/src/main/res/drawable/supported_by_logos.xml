@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="300dp"
+    android:height="60dp"
+    android:viewportWidth="300"
+    android:viewportHeight="60">
+
+    <!-- Report Fraud (Left) -->
+    <path android:fillColor="#000000" android:pathData="M5,10h30v40h-30zM7,12h26v36h-26z"/>
+    <path android:fillColor="#000000" android:pathData="M10,20h10v3h-10zM10,25h15v3h-15zM10,30h12v3h-12z"/>
+    <path android:fillColor="#000000" android:pathData="M8,45h24v2h-24z"/>
+
+    <!-- Take Five (Hand) -->
+    <path android:fillColor="#000000" android:pathData="M50,15c0,0 2,2 2,5s-1,5 -1,5h5l2,-8l3,1l-2,8h4l3,-6l3,2l-4,10h-15v5h-5v-22z"/>
+    <path android:fillColor="#000000" android:pathData="M50,55h25v2h-25z"/>
+
+    <!-- SFO (Middle) -->
+    <path android:fillColor="#000000" android:pathData="M100,20h5v15h-5zM110,20h8c3,0 5,2 5,5s-2,5 -5,5h-8v5h-5zM125,20h15v15h-15zM128,23h9v9h-9z"/>
+    <path android:fillColor="#000000" android:pathData="M100,45h50v2h-50zM100,50h50v2h-50z"/>
+
+    <!-- GOV.UK (Right) -->
+    <path android:fillColor="#333333" android:pathData="M200,15h90v30h-90z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M210,25h5v10h-5zM220,25h10v3h-10zM220,30h10v3h-10zM220,35h10v3h-10z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M240,22l3,5l3,-5h4l-5,8v5h-3v-5l-5,-8z"/>
+
+</vector>

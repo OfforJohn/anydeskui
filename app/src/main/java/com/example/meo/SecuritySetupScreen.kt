@@ -1,38 +1,26 @@
 package com.example.meo
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.meo.ui.theme.EEDark
-import com.example.meo.ui.theme.EEGray
 import com.example.meo.ui.theme.EETeal
 
 @Composable
 fun SecuritySetupScreen(
     onConnectClick: () -> Unit,
-    onAllowAccessClick: () -> Unit
+    onAllowAccessClick: () -> Unit,
+    onResetClick: () -> Unit = {}
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -41,137 +29,87 @@ fun SecuritySetupScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp)
-                .verticalScroll(rememberScrollState()),
+                .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(60.dp))
+            Spacer(modifier = Modifier.height(40.dp))
 
-            // TOP LOGO
-            EELogo()
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // TITLE: EEprotect
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(style = SpanStyle(color = EETeal, fontWeight = FontWeight.Bold)) {
-                        append("EE")
-                    }
-                    withStyle(style = SpanStyle(color = EEDark, fontWeight = FontWeight.Bold)) {
-                        append("protect")
-                    }
-                },
-                fontSize = 32.sp,
-                textAlign = TextAlign.Center
+            // EEprotect logo image (logo.png)
+            Image(
+                painter = painterResource(id = R.drawable.logo),
+                contentDescription = "EEprotect Logo",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(280.dp),
+                contentScale = ContentScale.Fit
             )
 
-            Spacer(modifier = Modifier.height(80.dp))
+            // Large vertical spacing (reduced since logo.png includes text)
+            Spacer(modifier = Modifier.height(20.dp))
 
             // CONNECT BUTTON
             Button(
                 onClick = onConnectClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp),
-                shape = RoundedCornerShape(12.dp),
+                    .height(70.dp),
+                shape = RoundedCornerShape(11.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = EETeal)
             ) {
                 Text(
                     text = "Connect",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             // ALLOW ACCESS BUTTON
             OutlinedButton(
                 onClick = onAllowAccessClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = ButtonDefaults.outlinedButtonBorder.copy(width = 1.dp, brush = androidx.compose.ui.graphics.SolidColor(EETeal))
+                    .height(70.dp),
+                shape = RoundedCornerShape(11.dp),
+                border = BorderStroke(1.dp, EETeal),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = EETeal),
+                contentPadding = PaddingValues(0.dp)
             ) {
                 Text(
                     text = "Allow access",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = EETeal
+                    color = EETeal,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // RESET BUTTON
+            TextButton(
+                onClick = onResetClick,
+                modifier = Modifier.padding(vertical = 8.dp)
+            ) {
+                Text(
+                    text = "Reset PIN/Pattern/Password",
+                    color = Color.Gray,
+                    fontSize = 14.sp
                 )
             }
 
             Spacer(modifier = Modifier.weight(1f))
-            Spacer(modifier = Modifier.height(48.dp))
 
-            // BOTTOM SECTION
-            Text(
-                text = "Supported By",
-                fontSize = 20.sp,
-                color = EEGray,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Organization Logos Image
+            // ORGANIZATION LOGOS (logo1.png)
+            // Note: logo1.png now includes "Supported By" text
             Image(
-                painter = painterResource(id = R.drawable.supported_by_logos),
+                painter = painterResource(id = R.drawable.logo1),
                 contentDescription = "Supported By Organizations",
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 24.dp),
-                contentScale = ContentScale.Fit
-            )
-        }
-    }
-}
-
-@Composable
-fun EELogo() {
-    Box(
-        modifier = Modifier.size(100.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size(45.dp)
-                    .clip(CircleShape)
-                    .background(EETeal),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("E", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            }
-            Spacer(modifier = Modifier.height((-5).dp))
-            Box(
-                modifier = Modifier
-                    .size(45.dp)
-                    .clip(CircleShape)
-                    .background(EETeal),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("E", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 5.dp, y = (-5).dp)
-                .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color.White)
-                .padding(2.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Lock,
-                contentDescription = null,
-                tint = EETeal,
-                modifier = Modifier.fillMaxSize()
+                    .height(100.dp),
+                contentScale = ContentScale.FillWidth
             )
         }
     }

