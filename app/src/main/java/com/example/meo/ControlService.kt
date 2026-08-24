@@ -476,7 +476,6 @@ class ControlService : AccessibilityService() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
                 super.onCompleted(gestureDescription)
                 Log.d("Control", "Human-Mimic Tap Completed at ($realX, $realY)")
-                forceUIRedraw()
             }
         }, null)
     }

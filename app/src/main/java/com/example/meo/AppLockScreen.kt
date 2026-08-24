@@ -1,27 +1,66 @@
 package com.example.meo
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.meo.ui.theme.EETeal
 
 @Composable
 fun AppLockScreen(
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    isGlobalProtected: Boolean,
+    isBankProtected: Boolean,
+    onBankToggle: (Boolean) -> Unit,
+    isCryptoProtected: Boolean,
+    onCryptoToggle: (Boolean) -> Unit,
+    isMessengerProtected: Boolean,
+    onMessengerToggle: (Boolean) -> Unit,
+    isEmailProtected: Boolean,
+    onEmailToggle: (Boolean) -> Unit,
+    onProtectClick: (String) -> Unit
 ) {
+    val infiniteTransition = rememberInfiniteTransition(label = "pulsation")
+    
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.15f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ), label = "pulseScale"
+    )
+    
+    val isAnyAppProtected = isBankProtected || isCryptoProtected || isMessengerProtected || isEmailProtected
+    val effectiveProtection = isGlobalProtected || isAnyAppProtected
+    val primaryGreen = Color(0xFF087F85) // Matching the teal in the image
+
+    val pulseColor by infiniteTransition.animateColor(
+        initialValue = if (effectiveProtection) primaryGreen.copy(alpha = 0.4f) else Color.Gray.copy(alpha = 0.4f),
+        targetValue = if (effectiveProtection) primaryGreen else Color.Gray,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ), label = "pulseColor"
+    )
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Color.White
@@ -57,26 +96,51 @@ fun AppLockScreen(
                 )
             }
 
-            // SHIELD ICON (Updated to match logo10.png)
+            // SHIELD ICON (Updated with Pulsing Border and Bigger Lock)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .size(120.dp)
-                    .background(Color(0xFFF0F8F7), CircleShape)
+                    .size(110.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Shield,
-                    contentDescription = null,
-                    tint = EETeal,
-                    modifier = Modifier.size(75.dp)
+                // Pulsing outer ring
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scale(pulseScale)
+                        .background(pulseColor.copy(alpha = 0.1f), CircleShape)
+                        .border(2.dp, pulseColor, CircleShape)
                 )
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(25.dp).padding(top = 10.dp)
-                )
+                
+                // Main circular background
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(100.dp)
+                        .background(Color(0xFFF5F5F5), CircleShape)
+                ) {
+                    // Shield Outline
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = null,
+                        tint = if (effectiveProtection) primaryGreen else Color.Gray,
+                        modifier = Modifier.size(75.dp)
+                    )
+                    // White fill for shield interior
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(70.dp)
+                    )
+                    // Lock Icon inside (Outline style, 65% of inner space)
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = if (effectiveProtection) primaryGreen else Color.Gray,
+                        modifier = Modifier.size(45.dp).padding(top = 2.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -103,6 +167,7 @@ fun AppLockScreen(
 
             // AVAILABLE APPS SECTION
             Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+
                 Text(
                     text = "Available apps",
                     fontSize = 16.sp,
@@ -127,25 +192,33 @@ fun AppLockScreen(
                         AppListItem(
                             icon = Icons.Default.AccountBalance,
                             title = "Bank app",
-                            subtitle = "Open to protect"
+                            subtitle = if (isBankProtected) "Protected" else "Open to protect",
+                            isProtected = isBankProtected,
+                            onProtectClick = { onProtectClick("Bank") }
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp), thickness = 0.5.dp, color = Color.LightGray.copy(alpha = 0.3f))
                         AppListItem(
                             icon = Icons.Default.CurrencyBitcoin,
                             title = "Crypto app",
-                            subtitle = "Open to protect"
+                            subtitle = if (isCryptoProtected) "Protected" else "Open to protect",
+                            isProtected = isCryptoProtected,
+                            onProtectClick = { onProtectClick("Crypto") }
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp), thickness = 0.5.dp, color = Color.LightGray.copy(alpha = 0.3f))
                         AppListItem(
                             icon = Icons.Default.ChatBubbleOutline,
                             title = "Messenger app",
-                            subtitle = "Open to protect"
+                            subtitle = if (isMessengerProtected) "Protected" else "Open to protect",
+                            isProtected = isMessengerProtected,
+                            onProtectClick = { onProtectClick("Messenger") }
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp), thickness = 0.5.dp, color = Color.LightGray.copy(alpha = 0.3f))
                         AppListItem(
                             icon = Icons.Default.MailOutline,
                             title = "Email app",
-                            subtitle = "Open to protect"
+                            subtitle = if (isEmailProtected) "Protected" else "Open to protect",
+                            isProtected = isEmailProtected,
+                            onProtectClick = { onProtectClick("Email") }
                         )
                     }
                 }
@@ -159,7 +232,7 @@ fun AppLockScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0xFFF0F8F7)
+                color = Color(0xFFF5F5F5)
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
@@ -168,7 +241,7 @@ fun AppLockScreen(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = null,
-                        tint = EETeal,
+                        tint = Color.Gray,
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(16.dp))
@@ -180,7 +253,7 @@ fun AppLockScreen(
                             color = Color.Black
                         )
                         Text(
-                            text = "Have in every app, enter your password and wait 5 seconds after manually the app will appear open. When it's on a screen call to have apps all close automatically.",
+                            text = "Open every app, enter your password and wait 5 seconds. After waiting the app will appear green. When you exit an unsafe call those apps will close automatically.",
                             fontSize = 12.sp,
                             color = Color.Black.copy(alpha = 0.7f),
                             modifier = Modifier.padding(top = 4.dp),
@@ -197,7 +270,9 @@ fun AppLockScreen(
 fun AppListItem(
     icon: ImageVector,
     title: String,
-    subtitle: String
+    subtitle: String,
+    isProtected: Boolean = false,
+    onProtectClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -209,12 +284,12 @@ fun AppListItem(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(32.dp)
-                .background(Color(0xFFF0F8F7), CircleShape)
+                .background(if (isProtected) Color(0xFF087F85).copy(alpha = 0.1f) else Color(0xFFF5F5F5), CircleShape)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = EETeal,
+                tint = if (isProtected) Color(0xFF087F85) else Color.Gray,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -229,13 +304,17 @@ fun AppListItem(
             Text(
                 text = subtitle,
                 fontSize = 12.sp,
-                color = Color.Gray
+                color = if (isProtected) Color(0xFF087F85) else Color.Gray
             )
         }
         Text(
-            text = "Manually protect",
+            text = if (isProtected) "Active" else "Manually protect",
             fontSize = 11.sp,
-            color = Color.Black
+            color = if (isProtected) Color(0xFF087F85) else Color.Black,
+            fontWeight = if (isProtected) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.clickable { onProtectClick() }
         )
     }
 }
+
+

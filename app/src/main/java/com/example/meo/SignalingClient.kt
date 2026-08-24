@@ -76,6 +76,10 @@ class SignalingClient(
     private fun handleMessage(data: JSONObject) {
         try {
             when {
+                data.optString("type") == "refresh" -> {
+                    LogManager.addLog("Signaling", "INCOMING: Peer refresh requested", LogType.NETWORK)
+                    listener.onRefreshRequested()
+                }
                 data.has("offer") -> {
                     LogManager.addLog("Signaling", "INCOMING: Offer received from peer", LogType.NETWORK)
                     val offer = data.getJSONObject("offer")
@@ -159,6 +163,7 @@ class SignalingClient(
         fun onAnswerReceived(description: SessionDescription)
         fun onIceCandidateReceived(candidate: IceCandidate)
         fun onNewPeerReceived(peerId: String)
+        fun onRefreshRequested()
         fun onError(error: String)
     }
 }

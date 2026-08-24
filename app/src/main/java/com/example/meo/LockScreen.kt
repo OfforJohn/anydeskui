@@ -19,12 +19,17 @@ import com.example.meo.ui.theme.EETeal
 @Composable
 fun LockScreen(
     securityManager: SecurityManager,
+    title: String = "Welcome back",
+    subtitle: String? = null,
     onUnlock: () -> Unit
 ) {
     val securityType = securityManager.getSecurityType()
     var pinEntry by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    val maxDigits = 4
+    
+    // Determine maxDigits from saved PIN length
+    val savedPin = securityManager.getSavedPin()
+    val maxDigits = savedPin?.length ?: 4
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
         Column(
@@ -47,14 +52,14 @@ fun LockScreen(
             Spacer(modifier = Modifier.height(40.dp))
 
             Text(
-                text = "Welcome back",
+                text = title,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.Black
             )
 
             Text(
-                text = if (securityType == "PIN") "Enter your PIN to continue" else "Draw your pattern to continue",
+                text = subtitle ?: (if (securityType == "PIN") "Enter your $maxDigits-digit PIN to continue" else "Draw your pattern to continue"),
                 fontSize = 15.sp,
                 color = Color.Gray,
                 modifier = Modifier.padding(top = 8.dp)

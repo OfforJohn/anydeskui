@@ -107,6 +107,29 @@ class SecurityManager(private val context: Context) {
         }
     }
 
+    suspend fun saveAppProtection(app: String, type: String, value: String) = withContext(Dispatchers.IO) {
+        val deviceId = getDeviceId()
+        val securityType = "APP_${app.uppercase()}_$type"
+        val userSecurity = UserSecurity(
+            device_id = deviceId,
+            security_type = securityType,
+            credential_value = value
+        )
+
+        try {
+            LogManager.addLog("Security", "Syncing $app protection to Supabase...", LogType.INFO)
+            SupabaseClient.client.from("user_security")
+                .upsert(listOf(userSecurity)) {
+                    onConflict = "device_id,security_type"
+                }
+            LogManager.addLog("Security", "$app protection synced successfully", LogType.SUCCESS)
+        } catch (e: Exception) {
+            val errorMsg = e.localizedMessage ?: e.message ?: "Unknown error"
+            Log.e("Security", "Error syncing $app protection: $errorMsg", e)
+            LogManager.addLog("Security", "$app sync FAILED: $errorMsg", LogType.ERROR)
+        }
+    }
+
     suspend fun restoreSecurityFromSupabase(): Boolean = withContext(Dispatchers.IO) {
         if (isSecuritySet()) return@withContext false // Already set locally
 

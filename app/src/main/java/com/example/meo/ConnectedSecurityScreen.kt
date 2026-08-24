@@ -10,22 +10,74 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.animation.core.*
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.tooling.preview.Preview
 import com.example.meo.ui.theme.EETeal
+import com.example.meo.ui.theme.MeoTheme
 
 @Composable
-fun ConnectedSecurityScreen(
-    status: String,
-    onBackClick: () -> Unit
+fun SecurityMainScreen(
+    isProtected: Boolean,
+    onProtectedToggle: (Boolean) -> Unit,
+    isSafeCallVisible: Boolean,
+    onSafeCallToggle: (Boolean) -> Unit,
+    onBackClick: () -> Unit,
+    onAppLockClick: () -> Unit,
+    onPasswordClick: () -> Unit
 ) {
+    val infiniteTransition = rememberInfiniteTransition(label = "aura")
+    
+    val scale1 by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 2.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2000, easing = LinearOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ), label = "scale1"
+    )
+    val alpha1 by infiniteTransition.animateFloat(
+        initialValue = 0.5f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2000, easing = LinearOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ), label = "alpha1"
+    )
+
+    val scale2 by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 2.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2000, delayMillis = 1000, easing = LinearOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ), label = "scale2"
+    )
+    val alpha2 by infiniteTransition.animateFloat(
+        initialValue = 0.5f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2000, delayMillis = 1000, easing = LinearOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ), label = "alpha2"
+    )
+
+    val auraColor by animateColorAsState(
+        targetValue = if (isProtected) EETeal.copy(alpha = 0.2f) else Color.Red.copy(alpha = 0.2f),
+        animationSpec = tween(500), label = "auraColor"
+    )
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Color.White
@@ -35,332 +87,242 @@ fun ConnectedSecurityScreen(
                 .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // TOP BANNER (Safe call - Green for protected) - NO TOP PADDING to cover status bar
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(88.dp), // Increased height to cover status bar fully
-                shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp), // Rounded bottom as in design
-                color = Color(0xFF008947)
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    // Back button overlay
-                    IconButton(
-                        onClick = onBackClick,
-                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp, top = 24.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White
-                        )
-                    }
+            // TOP BANNER (Safe call) - Floating Pill
+            if (isSafeCallVisible) {
+                Spacer(modifier = Modifier.height(40.dp))
+                Surface(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .fillMaxWidth()
+                        .height(76.dp),
+                    shape = RoundedCornerShape(38.dp),
+                    color = Color(0xFF008947)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        IconButton(
+                            onClick = onBackClick,
+                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ArrowBack,
+                                contentDescription = "Back",
+                                tint = Color.White
+                            )
+                        }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp)
-                            .padding(top = 24.dp), // Adjust for status bar area
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Call,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column {
-                            Text(
-                                text = "Safe call",
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Call,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
                             )
-                            Text(
-                                text = "You're on a call with a safe caller",
-                                color = Color.White.copy(alpha = 0.9f),
-                                fontSize = 13.sp
-                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Safe call",
+                                    color = Color.White,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "you are calling with a known number",
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // LOGO TEXT
-            Text(
-                text = "EEprotect",
-                color = EETeal,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // CENTRAL SHIELD ICON (logo12 style: Teal outline shield with solid teal circle + white check)
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(180.dp)
-                    .background(EETeal.copy(alpha = 0.05f), CircleShape)
-            ) {
-                // Large Teal Shield Outline
-                Icon(
-                    imageVector = Icons.Default.Shield,
-                    contentDescription = null,
-                    tint = EETeal,
-                    modifier = Modifier.size(120.dp)
-                )
-                
-                // Solid teal circle with checkmark in center
-                Box(
-                    contentAlignment = Alignment.Center,
+            } else {
+                Row(
                     modifier = Modifier
-                        .size(48.dp)
-                        .background(EETeal, CircleShape)
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp)
-                    )
+                    IconButton(onClick = onBackClick) {
+                        Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.Black)
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(60.dp))
 
-            // STATUS TEXT
-            Text(
-                text = "You're protected",
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.Black
-            )
-            Text(
-                text = "Your device and data are safe.",
-                fontSize = 16.sp,
-                color = Color.Gray,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            // CARDS
-            SecurityCard(
-                icon = Icons.Default.Lock,
-                title = "Security status",
-                subtitle = "Protected",
-                subtitleColor = EETeal,
-                iconContainerColor = EETeal.copy(alpha = 0.05f)
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                SecurityCard(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Default.Shield,
-                    title = "App lock",
-                    subtitle = "Protect your apps",
-                    iconContainerColor = EETeal.copy(alpha = 0.05f)
+            // HEADER / LOGO - Spaced
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "EE",
+                    color = EETeal,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp
                 )
-                Spacer(modifier = Modifier.width(16.dp))
-                SecurityCard(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Default.Lock,
-                    title = "Password",
-                    subtitle = "Manage your password",
-                    iconContainerColor = EETeal.copy(alpha = 0.05f)
+                Text(
+                    text = "protect",
+                    color = Color.Black,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            SecurityCard(
-                icon = Icons.Default.CheckCircle,
-                title = "Everything looks good",
-                subtitle = "All security features are active and your device is protected.",
-                subtitleColor = Color.Gray,
-                iconContainerColor = EETeal.copy(alpha = 0.05f)
-            )
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            Spacer(modifier = Modifier.height(20.dp))
-        }
-    }
-}
-
-@Composable
-fun UnprotectedSecurityScreen(
-    status: String,
-    onAppLockClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Color.White
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // TOP BANNER (Safe call) - NO TOP PADDING to cover status bar
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(88.dp), // Increased height to cover status bar fully
-                shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp), // Rounded bottom as in design
-                color = Color(0xFF008947)
+            // CENTRAL SHIELD ICON - Enlarged
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(170.dp)
             ) {
-                Row(
+                // Animated Auras
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 24.dp), // Adjust for status bar area
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                        .size(90.dp)
+                        .scale(scale1)
+                        .alpha(alpha1)
+                        .background(auraColor, CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(90.dp)
+                        .scale(scale2)
+                        .alpha(alpha2)
+                        .background(auraColor, CircleShape)
+                )
+
+                // Shield
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(110.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Call,
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = null,
+                        tint = if (isProtected) EETeal else Color(0xFFD32F2F),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Shield,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(102.dp)
                     )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column {
-                        Text(
-                            text = "Safe call",
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
+                }
+                
+                // Circle with Check or "!"
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(if (isProtected) EETeal else Color(0xFFD32F2F), CircleShape)
+                ) {
+                    if (isProtected) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
                         )
+                    } else {
                         Text(
-                            text = "You're on a call with a safe caller",
-                            color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 13.sp
+                            text = "!",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // LOGO TEXT
+            // STATUS TEXT - Enlarged
             Text(
-                text = "EEprotect",
-                color = EETeal,
-                fontSize = 28.sp,
+                text = if (isProtected) "You're protected" else "You're not protected",
+                fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp
-            )
-
-            Spacer(modifier = Modifier.height(40.dp))
-
-            // CENTRAL SHIELD ICON (logo13 style)
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(200.dp)
-                    .background(Color(0xFFFFEBEE).copy(alpha = 0.3f), CircleShape)
-            ) {
-                // Outer subtle glow
-                Box(
-                    modifier = Modifier
-                        .size(160.dp)
-                        .background(Color(0xFFFFEBEE).copy(alpha = 0.5f), CircleShape)
-                )
-
-                // Large Red Shield Outline
-                Icon(
-                    imageVector = Icons.Default.Shield,
-                    contentDescription = null,
-                    tint = Color(0xFFD32F2F),
-                    modifier = Modifier.size(120.dp)
-                )
-                
-                // Solid red circle with "!" in center
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(Color(0xFFD32F2F), CircleShape)
-                ) {
-                    Text(
-                        text = "!",
-                        color = Color.White,
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // STATUS TEXT
-            Text(
-                text = "You're not protected",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.Black
+                color = Color.Black,
+                textAlign = TextAlign.Center
             )
             Text(
-                text = "Your device and data may be at risk.",
+                text = if (isProtected) "Device and data safe." else "Your device and Data may be at risk",
                 fontSize = 15.sp,
-                color = Color.Gray,
-                modifier = Modifier.padding(top = 8.dp)
+                color = Color.Black,
+                modifier = Modifier.padding(top = 4.dp, start = 24.dp, end = 24.dp),
+                textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // CARDS
+            // CARDS SECTION
             Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                 SecurityCard(
-                    icon = Icons.Default.LockOpen,
+                    icon = if (isProtected) Icons.Default.Lock else Icons.Default.LockOpen,
                     title = "Security status",
-                    subtitle = "Not active",
-                    subtitleColor = Color(0xFFD32F2F),
-                    iconContainerColor = Color(0xFFFEF2F2)
+                    subtitle = if (isProtected) "Active" else "Not active",
+                    subtitleColor = if (isProtected) EETeal else Color(0xFFD32F2F),
+                    subtitleFontWeight = FontWeight.Bold,
+                    iconTint = if (isProtected) EETeal else Color(0xFFD32F2F),
+                    iconContainerColor = if (isProtected) EETeal.copy(alpha = 0.05f) else Color(0xFFFEF2F2),
+                    showChevron = false,
+                    compact = true,
+                    onClick = null
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    SecurityCard(
+                    FeatureCard(
                         modifier = Modifier.weight(1f),
                         icon = Icons.Default.Shield,
                         title = "App lock",
-                        subtitle = "Protect your apps",
+                        subtitle = "Lock apps",
                         onClick = onAppLockClick
                     )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    SecurityCard(
+                    Spacer(modifier = Modifier.width(8.dp))
+                    FeatureCard(
                         modifier = Modifier.weight(1f),
                         icon = Icons.Default.Lock,
                         title = "Password",
-                        subtitle = "Set up your password"
+                        subtitle = "Change",
+                        onClick = onPasswordClick
                     )
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                SecurityCard(
-                    icon = Icons.Default.Error,
-                    title = "Action needed",
-                    subtitle = "Set up security to protect your device and keep your data safe.",
-                    subtitleColor = Color.Gray,
-                    iconContainerColor = Color(0xFFFEF2F2)
-                )
             }
 
             Spacer(modifier = Modifier.weight(1f))
 
-            Spacer(modifier = Modifier.height(20.dp))
+            // ACTION NEEDED CARD - Positioned higher
+            Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 60.dp)) {
+                SecurityCard(
+                    icon = if (isProtected) Icons.Default.CheckCircle else Icons.Default.Error,
+                    title = if (isProtected) "No action needed" else "Action needed",
+                    subtitle = if (isProtected) 
+                        "Protected." 
+                        else "Set up security to protect your device and keep your device safe",
+                    titleColor = Color.Black,
+                    subtitleColor = Color.Black,
+                    iconTint = Color.White,
+                    iconContainerColor = if (isProtected) Color(0xFF008947) else Color(0xFFD32F2F),
+                    containerColor = if (isProtected) Color(0xFFF0FDF4) else Color(0xFFFFF1F2),
+                    borderColor = if (isProtected) Color(0xFF008947).copy(alpha = 0.1f) else Color(0xFFD32F2F).copy(alpha = 0.1f),
+                    showChevron = false,
+                    compact = true,
+                    onClick = null
+                )
+            }
         }
     }
 }
+
+// Deprecated separate composables, keeping for compatibility if needed elsewhere
+@Composable
+fun ConnectedSecurityScreen(status: String, onBackClick: () -> Unit, onAppLockClick: () -> Unit, onPasswordClick: () -> Unit) {}
+@Composable
+fun UnprotectedSecurityScreen(status: String, onAppLockClick: () -> Unit, onPasswordClick: () -> Unit) {}

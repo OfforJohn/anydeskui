@@ -21,6 +21,7 @@ import com.example.meo.ui.theme.EETeal
 
 @Composable
 fun SetupPinScreen(
+    maxDigits: Int,
     onPinSaved: (String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -28,7 +29,6 @@ fun SetupPinScreen(
     var confirmPin by remember { mutableStateOf("") }
     var isConfirming by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val maxDigits = 4
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
         Column(
@@ -58,7 +58,7 @@ fun SetupPinScreen(
             Spacer(modifier = Modifier.height(40.dp))
 
             Text(
-                text = if (isConfirming) "Re-enter your PIN to confirm" else "Enter a 4-digit PIN",
+                text = if (isConfirming) "Re-enter your PIN to confirm" else "Enter a $maxDigits-digit PIN",
                 fontSize = 16.sp,
                 color = Color.Gray,
                 textAlign = TextAlign.Center

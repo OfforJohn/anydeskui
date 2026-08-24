@@ -6,9 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Grid3x3
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,9 +25,9 @@ import com.example.meo.ui.theme.EETeal
 
 @Composable
 fun PasswordTypeScreen(
-    onPinSelected: () -> Unit,
+    onPinSelected: (Int) -> Unit,
     onPatternSelected: () -> Unit,
-    onPasswordSelected: () -> Unit
+    onBackClick: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -39,15 +39,30 @@ fun PasswordTypeScreen(
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(40.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBackClick) {
+                    Icon(
+                        imageVector = Icons.Default.ArrowBack,
+                        contentDescription = "Back",
+                        tint = Color.Black
+                    )
+                }
+            }
 
-            // Logo and Text (logo.png usually includes the EEprotect text)
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Logo and Text
             Image(
                 painter = painterResource(id = R.drawable.logo),
                 contentDescription = "EEprotect Logo",
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp),
+                    .height(180.dp),
                 contentScale = ContentScale.Fit
             )
 
@@ -61,13 +76,13 @@ fun PasswordTypeScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Set up a password to keep your\ndata safe and private.",
+                text = "Choose a secure way to keep your\ndata safe and private.",
                 fontSize = 15.sp,
                 color = Color.Gray,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(60.dp))
+            Spacer(modifier = Modifier.height(40.dp))
 
             Text(
                 text = "Choose your password type",
@@ -76,37 +91,32 @@ fun PasswordTypeScreen(
                 color = Color.Black
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            Row(
+            // Vertical list of options for better scaling
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 PasswordOptionCard(
-                    modifier = Modifier.weight(1f),
                     icon = Icons.Default.Grid3x3,
-                    title = "PIN",
-                    description = "Use a 4-6 digit PIN to continue",
-                    onClick = onPinSelected
+                    title = "4-Digit PIN",
+                    description = "A simple 4-digit numeric code",
+                    onClick = { onPinSelected(4) }
                 )
                 PasswordOptionCard(
-                    modifier = Modifier.weight(1f),
+                    icon = Icons.Default.Grid3x3,
+                    title = "6-Digit PIN",
+                    description = "More secure 6-digit numeric code",
+                    onClick = { onPinSelected(6) }
+                )
+                PasswordOptionCard(
                     icon = Icons.Default.Gesture,
                     title = "PATTERN",
                     description = "Draw a pattern to unlock",
                     onClick = onPatternSelected
                 )
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            PasswordOptionCard(
-                modifier = Modifier.fillMaxWidth(),
-                icon = Icons.Default.Lock,
-                title = "PASSWORD",
-                description = "Use a private password to keep your device secure",
-                onClick = onPasswordSelected
-            )
 
             Spacer(modifier = Modifier.weight(1f))
 
@@ -141,41 +151,44 @@ fun PasswordOptionCard(
     onClick: () -> Unit
 ) {
     Surface(
-        modifier = modifier.height(200.dp),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Color.LightGray.copy(alpha = 0.5f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(80.dp),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, Color.LightGray.copy(alpha = 0.3f)),
         color = Color.White,
         onClick = onClick
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = EETeal,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(32.dp)
             )
             
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.width(16.dp))
             
-            Text(
-                text = title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.Black
-            )
-            
-            Spacer(modifier = Modifier.height(8.dp))
-            
-            Text(
-                text = description,
-                fontSize = 12.sp,
-                color = Color.Gray,
-                textAlign = TextAlign.Center
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+                
+                Text(
+                    text = description,
+                    fontSize = 12.sp,
+                    color = Color.Gray
+                )
+            }
         }
     }
 }
