@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">MeoApp</string>
+    <string name="app_name">Remote Assist</string>
     <string name="action_go">Go</string>
     <string name="baking_title">Baking with Gemini</string>
     <string name="label_prompt">Prompt</string>
@@ -8,5 +8,5 @@
     <string name="image2_description">Cookies</string>
     <string name="image3_description">Cake</string>
     <string name="results_placeholder">(Results will appear here)</string>
-    <string name="accessibility_service_description">Allows remote control of the device.</string>
+    <string name="accessibility_service_description">Provides gesture support and UI optimization for remote assistance sessions.</string>
 </resources>

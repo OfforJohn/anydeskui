@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.meo"
+    namespace = "com.assist.remote.support"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.example.meo"
+        applicationId = "com.assist.remote.support"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
@@ -18,7 +18,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
-        base.archivesName.set("MeoApp")
+        base.archivesName.set("RemoteAssist")
     }
 
     buildTypes {
