@@ -70,13 +70,12 @@ fun AppLockScreen(
                 .fillMaxSize()
                 .padding(bottom = 16.dp)
         ) {
-            // TOP BAR - Covering status bar area
+            // TOP BAR
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(88.dp) // Cover status bar
-                    .padding(horizontal = 8.dp)
-                    .padding(top = 24.dp),
+                    .statusBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBackClick) {
@@ -91,7 +90,7 @@ fun AppLockScreen(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black,
-                    modifier = Modifier.weight(1f).padding(end = 40.dp),
+                    modifier = Modifier.weight(1f).padding(end = 48.dp),
                     textAlign = TextAlign.Center
                 )
             }

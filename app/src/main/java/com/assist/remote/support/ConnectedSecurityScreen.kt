@@ -103,7 +103,7 @@ fun SecurityMainScreen(
         ) {
             // TOP BANNER (Safe call) - Floating Pill
             if (isSafeCallVisible) {
-                Spacer(modifier = Modifier.height(40.dp))
+                Spacer(modifier = Modifier.statusBarsPadding().height(16.dp))
                 Surface(
                     modifier = Modifier
                         .padding(horizontal = 16.dp)
@@ -158,7 +158,8 @@ fun SecurityMainScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
+                        .statusBarsPadding()
+                        .padding(top = 16.dp, start = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBackClick) {
@@ -288,55 +289,6 @@ fun SecurityMainScreen(
                     compact = true,
                     onClick = null
                 )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // NEW: Stealth Mode Toggle Card
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF9FAFB)),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE5E7EB))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.VisibilityOff,
-                                contentDescription = null,
-                                tint = EETeal,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Auto-Stealth",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    color = Color.Black
-                                )
-                                Text(
-                                    text = "Hide display for banking apps",
-                                    fontSize = 12.sp,
-                                    color = Color.Gray
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = autoStealthEnabled,
-                            onCheckedChange = { autoStealthEnabled = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = EETeal
-                            )
-                        )
-                    }
-                }
 
                 Spacer(modifier = Modifier.height(12.dp))
 

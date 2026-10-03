@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.assist.remote.support.ui.theme.MeoTheme
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -72,6 +71,18 @@ class MainActivity : ComponentActivity() {
     private var surfaceTextureHelper: SurfaceTextureHelper? = null
     private var localVideoTrack: VideoTrack? = null
     private var dataChannel: DataChannel? = null
+    private val pendingIceCandidates = mutableListOf<IceCandidate>()
+
+    private fun processPendingIceCandidates() {
+        if (peerConnection?.remoteDescription != null) {
+            synchronized(pendingIceCandidates) {
+                for (candidate in pendingIceCandidates) {
+                    peerConnection?.addIceCandidate(candidate)
+                }
+                pendingIceCandidates.clear()
+            }
+        }
+    }
 
     // For Stealth Mode Auto-Restart
     private var lastCaptureIntentData: Intent? = null
@@ -102,10 +113,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Hide system bars for a clean immersive experience
+        // Keep system bars (status bar and navigation bar) always visible
         val windowInsetsController = WindowCompat.getInsetsController(window, window.decorView)
-        windowInsetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        windowInsetsController.hide(WindowInsetsCompat.Type.systemBars()) // Hides both status and navigation bars
+        windowInsetsController.show(WindowInsetsCompat.Type.systemBars())
 
         // Initialize WebRTC
         val options = PeerConnectionFactory.InitializationOptions.builder(this)
@@ -275,7 +285,13 @@ class MainActivity : ComponentActivity() {
                             override fun onAnswerReceived(description: SessionDescription) {
                                 runOnUiThread {
                                     LogManager.addLog("WebRTC", "Setting remote description (Answer)", LogType.WEBRTC)
-                                    peerConnection?.setRemoteDescription(SimpleSdpObserver(), description)
+                                    peerConnection?.setRemoteDescription(object : SimpleSdpObserver() {
+                                        override fun onSetSuccess() {
+                                            runOnUiThread {
+                                                processPendingIceCandidates()
+                                            }
+                                        }
+                                    }, description)
                                     connectionStatus = "Connected (P2P)"
                                     LogManager.addLog("Main", "Connection established with peer", LogType.SUCCESS)
 
@@ -286,7 +302,13 @@ class MainActivity : ComponentActivity() {
 
                             override fun onIceCandidateReceived(candidate: IceCandidate) {
                                 runOnUiThread {
-                                    peerConnection?.addIceCandidate(candidate)
+                                    if (peerConnection?.remoteDescription != null) {
+                                        peerConnection?.addIceCandidate(candidate)
+                                    } else {
+                                        synchronized(pendingIceCandidates) {
+                                            pendingIceCandidates.add(candidate)
+                                        }
+                                    }
                                 }
                             }
 
@@ -962,6 +984,7 @@ class MainActivity : ComponentActivity() {
         peerConnection?.setRemoteDescription(object : SimpleSdpObserver() {
             override fun onSetSuccess() {
                 runOnUiThread {
+                    processPendingIceCandidates()
                     createAnswer()
                 }
             }

@@ -41,6 +41,7 @@ fun PasswordTypeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(top = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -102,6 +103,12 @@ fun PasswordTypeScreen(
                     title = "4-Digit PIN",
                     description = "A simple 4-digit numeric code",
                     onClick = { onPinSelected(4) }
+                )
+                PasswordOptionCard(
+                    icon = Icons.Default.Grid3x3,
+                    title = "5-Digit PIN",
+                    description = "Balanced 5-digit numeric code",
+                    onClick = { onPinSelected(5) }
                 )
                 PasswordOptionCard(
                     icon = Icons.Default.Grid3x3,

@@ -67,9 +67,8 @@ fun SetProtectionScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(88.dp)
-                    .padding(horizontal = 8.dp)
-                    .padding(top = 24.dp),
+                    .statusBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBackClick) {
@@ -84,7 +83,7 @@ fun SetProtectionScreen(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black,
-                    modifier = Modifier.weight(1f).padding(end = 40.dp),
+                    modifier = Modifier.weight(1f).padding(end = 48.dp),
                     textAlign = TextAlign.Center
                 )
             }
@@ -226,6 +225,18 @@ fun SetProtectionScreen(
                                 color = if(pinCount == 4) primaryGreen else Color.Gray, 
                                 modifier = Modifier.clickable { 
                                     pinCount = 4
+                                    pinValue = ""
+                                    confirmPinValue = ""
+                                    errorMessage = null
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                "5 digits", 
+                                fontSize = 12.sp, 
+                                color = if(pinCount == 5) primaryGreen else Color.Gray, 
+                                modifier = Modifier.clickable { 
+                                    pinCount = 5
                                     pinValue = ""
                                     confirmPinValue = ""
                                     errorMessage = null
